@@ -1,0 +1,53 @@
+# Build & IDE outputs
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.DotSettings.user
+TestResults/
+*.trx
+*.coverage
+
+# Publish outputs
+publish/
+[Pp]ublish[Oo]utput/
+artifacts/
+*.publishsettings
+*.pubxml.user
+*.nupkg
+*.snupkg
+
+# Local runtime cache & user data
+lyrics-cache/
+*.lrc.cache
+cache/
+settings.local.json
+offsets.local.json
+
+# Secrets & credentials
+.env
+.env.*
+*.secret
+*.secrets
+*.secrets.json
+*.pfx
+*.p12
+*.key
+*.pem
+appsettings.Local.json
+
+# Read-only reference repository
+/reference
+/reference/
+
+# OS files
+Thumbs.db
+Desktop.ini
+.DS_Store

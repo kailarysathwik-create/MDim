@@ -387,9 +387,11 @@
                                               IsHitTestVisible="False"
                                               Content="{TemplateBinding SelectionBoxItem}"
                                               ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
-                                              Margin="14,0,34,0"
+                                              ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
+                                              ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"
+                                              Margin="14,0,32,0"
                                               VerticalAlignment="Center"
-                                              HorizontalAlignment="Left" />
+                                              HorizontalAlignment="Stretch" />
                             <Popup x:Name="Popup"
                                    Placement="Bottom"
                                    IsOpen="{TemplateBinding IsDropDownOpen}"
@@ -568,18 +570,36 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0">
                                 <TextBlock Text="Light Style" FontSize="11.5" Foreground="{StaticResource Muted}" Margin="4,0,0,5" />
-                                <ComboBox ItemsSource="{Binding LightStyles}" DisplayMemberPath="DisplayName"
-                                          SelectedValuePath="Id" SelectedValue="{Binding SelectedLightStyleId}" />
+                                <ComboBox ItemsSource="{Binding LightStyles}"
+                                          SelectedValuePath="Id" SelectedValue="{Binding SelectedLightStyleId}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
                             </StackPanel>
                             <StackPanel Grid.Column="2">
                                 <TextBlock Text="Lyric Style" FontSize="11.5" Foreground="{StaticResource Muted}" Margin="4,0,0,5" />
-                                <ComboBox ItemsSource="{Binding LyricStyles}" DisplayMemberPath="DisplayName"
-                                          SelectedValuePath="Id" SelectedValue="{Binding SelectedLyricStyleId}" />
+                                <ComboBox ItemsSource="{Binding LyricStyles}"
+                                          SelectedValuePath="Id" SelectedValue="{Binding SelectedLyricStyleId}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
                             </StackPanel>
                             <StackPanel Grid.Column="4">
                                 <TextBlock Text="Monitor" FontSize="11.5" Foreground="{StaticResource Muted}" Margin="4,0,0,5" />
-                                <ComboBox ItemsSource="{Binding Monitors}" DisplayMemberPath="DisplayLabel"
-                                          SelectedItem="{Binding SelectedMonitor}" />
+                                <ComboBox ItemsSource="{Binding Monitors}"
+                                          SelectedItem="{Binding SelectedMonitor}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding DisplayLabel}" TextTrimming="CharacterEllipsis" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
                             </StackPanel>
                         </Grid>
                     </StackPanel>
@@ -605,16 +625,26 @@
                             <StackPanel Grid.Column="0">
                                 <TextBlock Text="Display Mode" FontSize="11.5" Foreground="{StaticResource Muted}" Margin="4,0,0,5" />
                                 <ComboBox ItemsSource="{Binding AsciiPlacementOptions}"
-                                          DisplayMemberPath="Label"
                                           SelectedValuePath="Value"
-                                          SelectedValue="{Binding AsciiElementPlacement}" />
+                                          SelectedValue="{Binding AsciiElementPlacement}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
                             </StackPanel>
                             <StackPanel Grid.Column="2">
                                 <TextBlock Text="3D Note Shape" FontSize="11.5" Foreground="{StaticResource Muted}" Margin="4,0,0,5" />
                                 <ComboBox ItemsSource="{Binding AsciiShapeOptions}"
-                                          DisplayMemberPath="Label"
                                           SelectedValuePath="Value"
-                                          SelectedValue="{Binding AsciiElementShape}" />
+                                          SelectedValue="{Binding AsciiElementShape}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
                             </StackPanel>
                         </Grid>
 

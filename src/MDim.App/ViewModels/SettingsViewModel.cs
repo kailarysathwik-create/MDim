@@ -328,4 +328,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 }
 
-public sealed record EnumChoice<T>(T Value, string Label) where T : struct, Enum;
+public sealed record EnumChoice<T>(T Value, string Label) where T : struct, Enum
+{
+    public override string ToString() => Label;
+}

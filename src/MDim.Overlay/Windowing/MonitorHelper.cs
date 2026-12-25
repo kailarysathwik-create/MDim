@@ -29,6 +29,8 @@ public sealed record MonitorDescriptor(
 
     public string DisplayLabel =>
         $"{Index + 1}: {Width}×{Height} ({(int)Math.Round(DpiScale * 100)}%){(IsPrimary ? " [Primary]" : "")}";
+
+    public override string ToString() => DisplayLabel;
 }
 
 public static class MonitorHelper

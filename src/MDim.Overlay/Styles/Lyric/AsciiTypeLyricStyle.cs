@@ -1,0 +1,176 @@
+using MDim.Core.Lyrics;
+using MDim.Core.Palette;
+using MDim.Core.Styles;
+using MDim.Overlay.Rendering;
+using Vortice.DirectWrite;
+using Vortice.Mathematics;
+
+namespace MDim.Overlay.Styles.Lyric;
+
+/// <summary>
+/// Terminal-style typing synced to word timing with a blinking cursor,
+/// while previous lines scroll upward and dim out. Uses GlyphAtlas for ASCII lines
+/// and falls back cleanly to DirectWrite for Indic / Unicode scripts.
+/// </summary>
+public sealed class AsciiTypeLyricStyle : ID2DLyricStyle
+{
+    public string Id => "ascii-type";
+    public string DisplayName => "ASCII Type";
+    public string Description => "Terminal typing with blinking cursor, past lines scroll up and dim.";
+    public bool IsAnimated => true;
+    public LyricObjectRenderMode PreferredObjectMode => LyricObjectRenderMode.Ascii;
+
+    private IDWriteTextFormat? _fallbackFormat;
+
+    public void Render(in D2DRenderContext ctx)
+    {
+        var atlas = ctx.Atlas;
+        var frame = ctx.Frame;
+        if (atlas is null || !atlas.IsReady || frame.Lines is not { Count: > 0 } lines || frame.CurrentLineIndex < 0)
+            return;
+
+        EnsureFallback(ctx.DWrite, frame.ViewportHeight);
+
+        float w = frame.ViewportWidth;
+        float h = frame.ViewportHeight;
+        float scale = Math.Clamp(h / 720f, 0.9f, 1.85f);
+        float cw = atlas.CellWidth * scale * 0.92f;
+        float ch = atlas.CellHeight * scale * 0.92f;
+        float lineSpacing = ch * 1.48f;
+        float anchorX = w * 0.14f;
+        float anchorY = h * 0.78f;
+
+        // Collect up to 4 most recent non-empty lines including current.
+        var history = new List<(LyricLine Line, int Index)>(4);
+        for (int i = frame.CurrentLineIndex; i >= 0 && history.Count < 4; i--)
+        {
+            if (!string.IsNullOrWhiteSpace(lines[i].Text) || i == frame.CurrentLineIndex)
+                history.Add((lines[i], i));
+        }
+        history.Reverse();
+
+        bool cursorOn = ((int)(frame.ElapsedSeconds * 2.4) % 2) == 0;
+        var promptColor = frame.Color1;
+
+        atlas.BeginBatch(ctx.Canvas, out var prevMode);
+        try
+        {
+            for (int row = 0; row < history.Count; row++)
+            {
+                var (line, lineIdx) = history[row];
+                int age = history.Count - 1 - row;
+                bool isCurrent = age == 0;
+                float y = anchorY - age * lineSpacing;
+                float alpha = isCurrent ? 0.96f : Math.Clamp(0.55f - age * 0.16f, 0.12f, 0.55f);
+
+                if (string.IsNullOrWhiteSpace(line.Text))
+                    continue;
+
+                string visible = isCurrent ? ComputeTypedText(line, frame.WordIndex, frame.WordProgress) : line.Text;
+                string prefix = isCurrent ? "> " : "  ";
+
+                if (IsAsciiOnly(line.Text))
+                {
+                    float x = anchorX;
+                    for (int p = 0; p < prefix.Length; p++)
+                    {
+                        atlas.DrawChar(ctx.Canvas, prefix[p], x, y, cw, ch,
+                            new Color4(promptColor.Rf, promptColor.Gf, promptColor.Bf, alpha));
+                        x += cw;
+                    }
+
+                    var txtCol = isCurrent ? RgbColor.Lerp(frame.Color0, RgbColor.White, 0.65f) : RgbColor.White;
+                    for (int c = 0; c < visible.Length && x + cw < w * 0.92f; c++)
+                    {
+                        atlas.DrawChar(ctx.Canvas, visible[c], x, y, cw, ch,
+                            new Color4(txtCol.Rf, txtCol.Gf, txtCol.Bf, alpha));
+                        x += cw;
+                    }
+
+                    if (isCurrent && cursorOn)
+                    {
+                        var curCol = frame.Color0;
+                        atlas.DrawChar(ctx.Canvas, '_', x, y, cw, ch,
+                            new Color4(curCol.Rf, curCol.Gf, curCol.Bf, 0.98f));
+                    }
+                }
+            }
+        }
+        finally
+        {
+            atlas.EndBatch(ctx.Canvas, prevMode);
+        }
+
+        // Render any non-ASCII (Telugu, Hindi, etc.) lines via DirectWrite on the same anchor grid.
+        if (_fallbackFormat is not null)
+        {
+            for (int row = 0; row < history.Count; row++)
+            {
+                var (line, _) = history[row];
+                if (string.IsNullOrWhiteSpace(line.Text) || IsAsciiOnly(line.Text))
+                    continue;
+
+                int age = history.Count - 1 - row;
+                bool isCurrent = age == 0;
+                float y = anchorY - age * lineSpacing;
+                float alpha = isCurrent ? 0.96f : Math.Clamp(0.55f - age * 0.16f, 0.12f, 0.55f);
+                string text = isCurrent
+                    ? $"> {ComputeTypedText(line, frame.WordIndex, frame.WordProgress)}{(cursorOn ? "_" : "")}"
+                    : $"  {line.Text}";
+
+                var col = isCurrent ? RgbColor.Lerp(frame.Color0, RgbColor.White, 0.62f) : RgbColor.White;
+                var rect = new Rect(anchorX, y, w * 0.78f, lineSpacing);
+                using var shadow = ctx.Canvas.CreateSolidColorBrush(new Color4(0f, 0f, 0f, 0.55f * alpha));
+                using var brush = ctx.Canvas.CreateSolidColorBrush(new Color4(col.Rf, col.Gf, col.Bf, alpha));
+                ctx.Canvas.DrawText(text, _fallbackFormat, new Rect(rect.X, rect.Y + 2f, rect.Width, rect.Height), shadow);
+                ctx.Canvas.DrawText(text, _fallbackFormat, rect, brush);
+            }
+        }
+    }
+
+    private static string ComputeTypedText(LyricLine line, int wordIdx, float wordProgress)
+    {
+        if (line.Words is not { Count: > 0 } words || wordIdx < 0)
+            return wordIdx < 0 && line.Words is { Count: > 0 } ? string.Empty : line.Text;
+
+        var sb = new System.Text.StringBuilder(line.Text.Length);
+        for (int i = 0; i < words.Count && i <= wordIdx; i++)
+        {
+            string w = words[i].Text;
+            if (i < wordIdx)
+            {
+                sb.Append(w);
+            }
+            else
+            {
+                // Slice cleanly on text element (grapheme cluster) boundaries so Indic scripts never break!
+                var elements = System.Globalization.StringInfo.GetTextElementEnumerator(w);
+                var list = new List<string>();
+                while (elements.MoveNext())
+                    list.Add(elements.GetTextElement());
+
+                int take = Math.Clamp((int)MathF.Ceiling(list.Count * Math.Clamp(wordProgress, 0.1f, 1f)), 1, list.Count);
+                for (int e = 0; e < take; e++)
+                    sb.Append(list[e]);
+            }
+        }
+        return sb.ToString();
+    }
+
+    private void EnsureFallback(IDWriteFactory dwrite, float h)
+    {
+        if (_fallbackFormat is not null)
+            return;
+
+        _fallbackFormat = dwrite.CreateTextFormat("Segoe UI", null, FontWeight.SemiBold, FontStyle.Normal, FontStretch.Normal, Math.Clamp(h * 0.036f, 20f, 34f), "");
+        _fallbackFormat.TextAlignment = TextAlignment.Leading;
+        _fallbackFormat.ParagraphAlignment = ParagraphAlignment.Near;
+    }
+
+    private static bool IsAsciiOnly(string s)
+    {
+        foreach (char c in s)
+            if (c > 127) return false;
+        return true;
+    }
+}

@@ -78,6 +78,7 @@ public sealed class OverlayRenderer : IDisposable
         registry.Register(new StillLightStyle());
         registry.Register(new BigLineLyricStyle());
         registry.Register(new AsciiRainLyricStyle());
+        registry.Register(new AsciiTypeLyricStyle());
         return registry;
     }
 

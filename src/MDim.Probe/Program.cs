@@ -1,10 +1,18 @@
 using System.Globalization;
 using System.Text;
+using MDim.Core.Audio;
 using MDim.Core.Media;
+using MDim.Core.Palette;
 using MDim.Overlay.Rendering;
 using MDim.Overlay.Windowing;
 
 Console.OutputEncoding = Encoding.UTF8;
+
+if (args.Contains("--live", StringComparer.OrdinalIgnoreCase))
+{
+    await RunLiveOverlayAsync(args);
+    return;
+}
 
 if (args.Contains("--overlay", StringComparer.OrdinalIgnoreCase))
 {
@@ -65,17 +73,117 @@ catch (OperationCanceledException)
 
 Console.WriteLine("\nStopped.");
 
+static async Task RunLiveOverlayAsync(string[] args)
+{
+    MonitorHelper.EnablePerMonitorV2Dpi();
+    int monitorIndex = GetIntArg(args, "--monitor", 0);
+    string styleId = GetStringArg(args, "--style", "flow");
+    float thickness = GetFloatArg(args, "--thickness", 32f);
+    float brightness = GetFloatArg(args, "--brightness", 0.95f);
+    float speed = GetFloatArg(args, "--speed", 1.0f);
+    double seconds = GetFloatArg(args, "--seconds", 0f);
+    bool alwaysOn = args.Contains("--always-on", StringComparer.OrdinalIgnoreCase);
+
+    var monitor = MonitorHelper.ResolveMonitor(monitorIndex);
+    Console.WriteLine($"MDim M3 Live — {monitor.DisplayLabel} | style={styleId} | thickness={thickness:F0} | brightness={brightness:F2} | speed={speed:F2}");
+    Console.WriteLine(alwaysOn
+        ? "Mode: always-on (glow stays active even when paused)."
+        : "Mode: auto-sleep (draws nothing when music is paused).");
+    Console.WriteLine(seconds > 0 ? $"Auto-closing in {seconds:F1}s..." : "Press Ctrl+C to exit.");
+
+    using var cts = new CancellationTokenSource();
+    if (seconds > 0)
+        cts.CancelAfter(TimeSpan.FromSeconds(seconds));
+
+    Console.CancelKeyPress += (_, e) =>
+    {
+        e.Cancel = true;
+        cts.Cancel();
+    };
+
+    using var audio = new WasapiLoopbackAnalyzer();
+    audio.Start();
+
+    using var media = new GsmtcNowPlayingSource();
+    using var window = new OverlayWindow(monitor);
+    using var renderer = new OverlayRenderer(window, audioAnalyzer: audio);
+
+    string? lastTrackKey = null;
+
+    async Task ApplySnapshotAsync(NowPlayingSnapshot? snap)
+    {
+        bool playing = alwaysOn || (snap?.IsPlaying ?? false);
+        renderer.UpdateState(s =>
+        {
+            s.IsActive = playing;
+            s.ShowGlow = true;
+            s.ShowLyrics = false;
+            s.LightStyleId = styleId;
+            s.Thickness = thickness;
+            s.Brightness = brightness;
+            s.Speed = speed;
+        });
+
+        string key = snap?.TrackKey ?? string.Empty;
+        if (snap is not null && !string.Equals(key, lastTrackKey, StringComparison.Ordinal))
+        {
+            lastTrackKey = key;
+            var (c0, c1, c2) = await ThumbnailColorReader.ExtractTripletAsync(snap.ThumbnailBytes, cts.Token);
+            renderer.UpdateState(s =>
+            {
+                s.Color0 = c0;
+                s.Color1 = c1;
+                s.Color2 = c2;
+            });
+
+            Console.WriteLine($"[{snap.State}] {snap.FormatSummary()}  colors={c0.ToHex()} {c1.ToHex()} {c2.ToHex()}");
+        }
+        else if (snap is not null)
+        {
+            Console.WriteLine($"[{snap.State}] {snap.FormatSummary()}");
+        }
+    }
+
+    media.TrackChanged += (_, snap) =>
+    {
+        if (!cts.IsCancellationRequested)
+            _ = Task.Run(async () =>
+            {
+                try { await ApplySnapshotAsync(snap); }
+                catch (OperationCanceledException) { }
+            });
+    };
+
+    await media.StartAsync(cts.Token);
+    await ApplySnapshotAsync(media.Current);
+    renderer.Start();
+
+    try
+    {
+        await Task.Delay(Timeout.Infinite, cts.Token);
+    }
+    catch (OperationCanceledException)
+    {
+        // Clean exit.
+    }
+
+    audio.Stop();
+    Console.WriteLine("Live overlay closed.");
+}
+
 static void RunOverlayDemo(string[] args)
 {
     MonitorHelper.EnablePerMonitorV2Dpi();
     int monitorIndex = GetIntArg(args, "--monitor", 0);
+    string styleId = GetStringArg(args, "--style", "still");
     float thickness = GetFloatArg(args, "--thickness", 32f);
     float brightness = GetFloatArg(args, "--brightness", 0.9f);
+    float speed = GetFloatArg(args, "--speed", 1.0f);
     double seconds = GetFloatArg(args, "--seconds", 0f);
 
     var monitor = MonitorHelper.ResolveMonitor(monitorIndex);
-    Console.WriteLine($"MDim M2 Overlay — {monitor.DisplayLabel} ({monitor.DeviceName})");
-    Console.WriteLine($"Thickness={thickness:F0}px  Brightness={brightness:F2}  Click-through=ON");
+    Console.WriteLine($"MDim Overlay — {monitor.DisplayLabel} ({monitor.DeviceName}) | style={styleId}");
+    Console.WriteLine($"Thickness={thickness:F0}px  Brightness={brightness:F2}  Speed={speed:F2}  Click-through=ON");
     Console.WriteLine(seconds > 0 ? $"Auto-closing in {seconds:F1}s..." : "Press Ctrl+C to exit.");
 
     using var exit = new ManualResetEventSlim(false);
@@ -85,16 +193,21 @@ static void RunOverlayDemo(string[] args)
         exit.Set();
     };
 
+    using var audio = new WasapiLoopbackAnalyzer();
+    if (!string.Equals(styleId, "still", StringComparison.OrdinalIgnoreCase))
+        audio.Start();
+
     using var window = new OverlayWindow(monitor);
-    using var renderer = new OverlayRenderer(window);
+    using var renderer = new OverlayRenderer(window, audioAnalyzer: audio);
     renderer.UpdateState(s =>
     {
         s.IsActive = true;
         s.ShowGlow = true;
         s.ShowLyrics = false;
-        s.LightStyleId = "still";
+        s.LightStyleId = styleId;
         s.Thickness = thickness;
         s.Brightness = brightness;
+        s.Speed = speed;
     });
     renderer.Start();
 
@@ -103,7 +216,14 @@ static void RunOverlayDemo(string[] args)
     else
         exit.Wait();
 
+    audio.Stop();
     Console.WriteLine("Overlay closed.");
+}
+
+static string GetStringArg(string[] args, string name, string fallback)
+{
+    int idx = Array.FindIndex(args, a => string.Equals(a, name, StringComparison.OrdinalIgnoreCase));
+    return idx >= 0 && idx + 1 < args.Length ? args[idx + 1] : fallback;
 }
 
 static int GetIntArg(string[] args, string name, int fallback)

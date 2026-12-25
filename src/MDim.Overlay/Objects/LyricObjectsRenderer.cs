@@ -45,7 +45,7 @@ public sealed class LyricObjectsRenderer
     private bool _sideToggle;
     private bool _particlesSeeded;
 
-    public void Render(in D2DRenderContext ctx, LyricObjectRenderMode mode)
+    public void Render(in D2DRenderContext ctx, LyricObjectRenderMode mode, float fisheyeStrength = 0f)
     {
         var frame = ctx.Frame;
         if (!frame.ShowObjects || frame.ObjectIntensity <= 0.01f)
@@ -119,10 +119,35 @@ public sealed class LyricObjectsRenderer
                 if (fade <= 0.01f)
                     continue;
 
-                // Keep strictly in side/upper peripheral zones away from the lyric band.
-                float zoneCenterX = fx.PlaceRight ? w * 0.86f : w * 0.14f;
-                float zoneCenterY = h * 0.34f;
-                float zoneRadius = Math.Min(w, h) * 0.14f;
+                // Normal mode keeps objects in peripheral safe zones.
+                // Fisheye mode gives depth: objects start small near the center, then grow and curve outward past the lens!
+                float cx = frame.WorkAreaCenterX > 0 ? frame.WorkAreaCenterX : w * 0.5f;
+                float cy = (frame.WorkAreaCenterY > 0 ? frame.WorkAreaCenterY : h * 0.5f) + frame.LyricVerticalPosition * (h * 0.28f);
+                float zoneCenterX;
+                float zoneCenterY;
+                float zoneRadius;
+                float depthScale = 1f;
+
+                if (fisheyeStrength > 0.01f)
+                {
+                    float easeOut = t * t * (1.6f - 0.6f * t);
+                    float baseAngle = fx.PlaceRight ? -0.35f : (MathF.PI + 0.35f);
+                    float angle = baseAngle + MathF.Sin(t * 1.9f + fx.Seed * 0.01f) * 0.38f * fisheyeStrength;
+                    float startDist = Math.Min(w, h) * 0.14f;
+                    float endDist = Math.Max(w, h) * 0.56f;
+                    float dist = startDist + (endDist - startDist) * easeOut;
+
+                    zoneCenterX = cx + MathF.Cos(angle) * dist;
+                    zoneCenterY = cy + MathF.Sin(angle) * dist * 0.72f;
+                    depthScale = 0.42f + easeOut * (0.95f + fisheyeStrength * 0.45f);
+                    zoneRadius = Math.Min(w, h) * 0.11f * depthScale;
+                }
+                else
+                {
+                    zoneCenterX = fx.PlaceRight ? w * 0.86f : w * 0.14f;
+                    zoneCenterY = h * 0.34f;
+                    zoneRadius = Math.Min(w, h) * 0.14f;
+                }
 
                 if (mode == LyricObjectRenderMode.Ascii && ctx.Atlas is { IsReady: true })
                     DrawAsciiObject(ctx.Canvas, ctx.Atlas, fx, zoneCenterX, zoneCenterY, zoneRadius, t, fade, frame);
@@ -133,11 +158,11 @@ public sealed class LyricObjectsRenderer
         else
         {
             // No keyword match active: render subtle beat-reactive particles in album colors.
-            RenderAmbientParticles(ctx, mode, w, h, dt, intensity);
+            RenderAmbientParticles(ctx, mode, w, h, dt, intensity, fisheyeStrength);
         }
     }
 
-    private void RenderAmbientParticles(in D2DRenderContext ctx, LyricObjectRenderMode mode, float w, float h, float dt, float intensity)
+    private void RenderAmbientParticles(in D2DRenderContext ctx, LyricObjectRenderMode mode, float w, float h, float dt, float intensity, float fisheyeStrength)
     {
         if (!_particlesSeeded)
         {
@@ -160,12 +185,39 @@ public sealed class LyricObjectsRenderer
         }
 
         float beatBoost = ctx.Frame.BeatTriggered ? 1.8f : (1f + ctx.Frame.BassLevel * 0.65f);
+        float lensCx = ctx.Frame.WorkAreaCenterX > 0 ? ctx.Frame.WorkAreaCenterX : w * 0.5f;
+        float lensCy = (ctx.Frame.WorkAreaCenterY > 0 ? ctx.Frame.WorkAreaCenterY : h * 0.5f) + ctx.Frame.LyricVerticalPosition * (h * 0.28f);
+        float maxR = MathF.Sqrt(lensCx * lensCx + lensCy * lensCy);
+
         foreach (var p in _particles)
         {
-            p.X += p.Vx * dt;
-            p.Y += p.Vy * dt * beatBoost;
-            if (p.Y < h * 0.08f)
-                p.Y = h * 0.86f;
+            float drawScale = 1f;
+            if (fisheyeStrength > 0.01f)
+            {
+                float dx = p.X - lensCx;
+                float dy = p.Y - lensCy;
+                float d = MathF.Sqrt(dx * dx + dy * dy);
+                if (d < 8f) { dx = p.ColorIndex % 2 == 0 ? 12f : -12f; dy = -8f; d = 14.4f; }
+                float speed = (48f + (d / Math.Max(1f, maxR)) * 180f) * dt * beatBoost * (0.65f + fisheyeStrength);
+                p.X += (dx / d) * speed;
+                p.Y += (dy / d) * speed;
+                drawScale = 0.45f + (d / Math.Max(1f, maxR)) * (1.25f + fisheyeStrength * 0.5f);
+
+                if (p.X < -20f || p.X > w + 20f || p.Y < -20f || p.Y > h + 20f)
+                {
+                    float ang = (float)(Random.Shared.NextDouble() * Math.PI * 2.0);
+                    float sr = 36f + Random.Shared.NextSingle() * 55f;
+                    p.X = lensCx + MathF.Cos(ang) * sr;
+                    p.Y = lensCy + MathF.Sin(ang) * sr;
+                }
+            }
+            else
+            {
+                p.X += p.Vx * dt;
+                p.Y += p.Vy * dt * beatBoost;
+                if (p.Y < h * 0.08f)
+                    p.Y = h * 0.86f;
+            }
 
             var col = p.ColorIndex switch
             {
@@ -178,13 +230,14 @@ public sealed class LyricObjectsRenderer
             if (mode == LyricObjectRenderMode.Ascii && ctx.Atlas is { IsReady: true })
             {
                 ctx.Atlas.BeginBatch(ctx.Canvas, out var prev);
-                ctx.Atlas.DrawChar(ctx.Canvas, ctx.Frame.BeatTriggered ? '*' : '.', p.X, p.Y, ctx.Atlas.CellWidth * 0.8f, ctx.Atlas.CellHeight * 0.8f,
+                ctx.Atlas.DrawChar(ctx.Canvas, ctx.Frame.BeatTriggered ? '*' : '.', p.X, p.Y,
+                    ctx.Atlas.CellWidth * 0.8f * drawScale, ctx.Atlas.CellHeight * 0.8f * drawScale,
                     new Color4(col.Rf, col.Gf, col.Bf, alpha));
                 ctx.Atlas.EndBatch(ctx.Canvas, prev);
             }
             else
             {
-                float r = p.Size * beatBoost;
+                float r = p.Size * beatBoost * drawScale;
                 _particleBrush ??= ctx.Canvas.CreateSolidColorBrush(new Color4(1f, 1f, 1f, 1f));
                 _particleBrush.Color = new Color4(col.Rf, col.Gf, col.Bf, alpha);
                 ctx.Canvas.FillEllipse(new Ellipse(new Vector2(p.X, p.Y), r, r), _particleBrush);

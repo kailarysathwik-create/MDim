@@ -102,13 +102,15 @@ static void RunBench(string[] args)
     MonitorHelper.EnablePerMonitorV2Dpi();
     string lightId = GetStringArg(args, "--style", "flow");
     string lyricId = GetStringArg(args, "--lyric-style", "big-line");
+    bool fisheyeOn = !string.Equals(GetStringArg(args, "--fisheye", "off"), "off", StringComparison.OrdinalIgnoreCase);
+    float fishStrength = GetFloatArg(args, "--fisheye-strength", 0.35f);
     double seconds = GetFloatArg(args, "--seconds", 7f);
 
     var monitor = MonitorHelper.ResolveMonitor(0);
     var demoLyrics = DemoTrackProvider.CreateDemoLyrics();
     Stopwatch? sw = null;
 
-    Console.WriteLine($"MDim Bench — light={lightId} | lyric={lyricId} | {seconds:F1}s | {monitor.Width}x{monitor.Height}");
+    Console.WriteLine($"MDim Bench — light={lightId} | lyric={lyricId} | fisheye={(fisheyeOn ? $"{fishStrength:P0}" : "off")} | {seconds:F1}s | {monitor.Width}x{monitor.Height}");
 
     using var audio = new WasapiLoopbackAnalyzer();
     audio.Start();
@@ -119,7 +121,10 @@ static void RunBench(string[] args)
         s.IsActive = true;
         s.ShowGlow = true;
         s.ShowLyrics = true;
+        s.ShowObjects = true;
         s.LyricsOnDesktopOnly = false;
+        s.FisheyeEnabled = fisheyeOn;
+        s.FisheyeStrength = fishStrength;
         s.LightStyleId = lightId;
         s.LyricStyleId = lyricId;
         s.Color0 = DemoTrackProvider.Palette.C0;
@@ -136,6 +141,7 @@ static void RunBench(string[] args)
     var cpuStart = proc.TotalProcessorTime;
     var wallSw = Stopwatch.StartNew();
     renderer.Start();
+    Console.WriteLine($"PID      : {proc.Id}");
     Thread.Sleep(TimeSpan.FromSeconds(seconds));
     wallSw.Stop();
     var cpuActive = proc.TotalProcessorTime - cpuStart;

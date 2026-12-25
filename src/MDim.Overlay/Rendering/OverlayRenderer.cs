@@ -21,6 +21,8 @@ public sealed class OverlayRenderState
     public bool LyricsOnDesktopOnly { get; set; } = true;
     public bool FocusDimEnabled { get; set; } = true;
     public float FocusDimIntensity { get; set; } = 0.40f;
+    public bool FisheyeEnabled { get; set; } = true;
+    public float FisheyeStrength { get; set; } = 0.35f;
     public bool NightModeActive { get; set; } = false;
     public int TrackGeneration { get; set; }
     public bool ShowObjects { get; set; } = true;
@@ -62,8 +64,11 @@ public sealed class OverlayRenderer : IDisposable
 
     private OverlayRenderState _state = new();
     private DirectCompHost? _host;
+    private FisheyePostProcess? _fisheye;
     private GlyphAtlas? _glyphAtlas;
     private BundledFonts? _bundledFonts;
+    private float _fisheyeSpringPos;
+    private float _fisheyeSpringVel;
     private readonly SyncTelemetry _sync = new();
     private readonly SongClockInterpolator _songClock = new();
     private readonly List<double> _frameTimesMs = new(600);
@@ -172,6 +177,7 @@ public sealed class OverlayRenderer : IDisposable
     {
         var mon = _window.CurrentMonitor;
         _host = new DirectCompHost(_window.Handle, mon.Width, mon.Height, mon.DpiScale);
+        _fisheye = new FisheyePostProcess(_host);
         _bundledFonts = new BundledFonts(_host.DWrite);
         _glyphAtlas = new GlyphAtlas(_host.Context, _host.DWrite, _bundledFonts, fontSize: 18f);
 
@@ -346,25 +352,75 @@ public sealed class OverlayRenderer : IDisposable
                 LyricOpacity: _lyricVisibility);
 
             var frameSw = Stopwatch.StartNew();
+
+            // Bass-hit damped spring pulse briefly raises fisheye distortion then eases back.
+            float baseFish = snap.FisheyeEnabled ? Math.Clamp(snap.FisheyeStrength, 0f, 1.0f) : 0f;
+            if (baseFish > 0.005f)
+            {
+                if (audio.BeatTriggered)
+                    _fisheyeSpringVel += 2.2f;
+                float accel = -120f * _fisheyeSpringPos - 16f * _fisheyeSpringVel;
+                _fisheyeSpringVel += accel * dt;
+                _fisheyeSpringPos = Math.Clamp(_fisheyeSpringPos + _fisheyeSpringVel * dt, 0f, 0.42f);
+            }
+            else
+            {
+                _fisheyeSpringPos = 0f;
+                _fisheyeSpringVel = 0f;
+            }
+            float effectiveFisheye = baseFish > 0.005f
+                ? Math.Clamp(baseFish + _fisheyeSpringPos * Math.Max(0.35f, baseFish), 0f, 1.0f)
+                : 0f;
+
+            _host.Context.Target = _host.TargetBitmap;
             _host.BeginDraw();
             var ctx = new D2DRenderContext(_host.Context, _host.DWrite, _glyphAtlas, _bundledFonts, frame);
 
             var activeLight = snap.ShowGlow ? _registry.GetLight(snap.LightStyleId) as ID2DLightStyle : null;
             bool drawLyricsNow = snap.ShowLyrics && _lyricVisibility > 0.005f;
             var activeLyric = drawLyricsNow ? _registry.GetLyric(snap.LyricStyleId) as ID2DLyricStyle : null;
+            float lyricCenterY = frame.WorkAreaCenterY + frame.LyricVerticalPosition * (logicalH * 0.34f);
 
             // Focus Dim vignette sits behind lyrics & objects, darker around the lyric band.
             if (_focusDimAlpha > 0.005f)
             {
-                DrawFocusDim(_host.Context, logicalW, logicalH, frame.WorkAreaCenterX, frame.WorkAreaCenterY + frame.LyricVerticalPosition * (logicalH * 0.34f), _focusDimAlpha);
+                DrawFocusDim(_host.Context, logicalW, logicalH, frame.WorkAreaCenterX, lyricCenterY, _focusDimAlpha);
             }
 
+            // Edge glow renders directly to the swapchain backbuffer so it is NEVER distorted.
             activeLight?.Render(in ctx);
-            if (snap.ShowObjects && activeLyric is not null)
-                _objectsRenderer.Render(in ctx, activeLyric.PreferredObjectMode);
-            activeLyric?.Render(in ctx);
 
-            _host.EndDrawAndPresent(syncInterval: 1);
+            bool useFisheyePass = effectiveFisheye > 0.005f && activeLyric is not null &&
+                                  _fisheye is not null && _fisheye.EnsureTargets() && _fisheye.LayerBitmap is not null;
+
+            if (useFisheyePass)
+            {
+                _host.EndDrawOnly();
+
+                _host.Context.Target = _fisheye!.LayerBitmap;
+                _host.Context.BeginDraw();
+                _host.Context.Clear(new Vortice.Mathematics.Color4(0f, 0f, 0f, 0f));
+
+                if (snap.ShowObjects)
+                    _objectsRenderer.Render(in ctx, activeLyric!.PreferredObjectMode, effectiveFisheye);
+                activeLyric!.Render(in ctx);
+
+                _host.Context.EndDraw();
+                _host.Context.Target = _host.TargetBitmap;
+
+                float cu = frame.WorkAreaCenterX / Math.Max(1f, logicalW);
+                float cv = lyricCenterY / Math.Max(1f, logicalH);
+                _fisheye.CompositeOntoBackBuffer(cu, cv, effectiveFisheye);
+                _host.Present(syncInterval: 1);
+            }
+            else
+            {
+                if (snap.ShowObjects && activeLyric is not null)
+                    _objectsRenderer.Render(in ctx, activeLyric.PreferredObjectMode, 0f);
+                activeLyric?.Render(in ctx);
+
+                _host.EndDrawAndPresent(syncInterval: 1);
+            }
             frameSw.Stop();
 
             lock (_metricsLock)
@@ -382,6 +438,8 @@ public sealed class OverlayRenderer : IDisposable
             }
         }
 
+        _fisheye?.Dispose();
+        _fisheye = null;
         _glyphAtlas?.Dispose();
         _glyphAtlas = null;
         _bundledFonts?.Dispose();

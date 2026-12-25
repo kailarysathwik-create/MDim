@@ -48,6 +48,14 @@ public sealed class DirectCompHost : IDisposable
     public float DpiScale => _dpiX > 0 ? _dpiX / 96f : 1f;
     public ID2D1DeviceContext Context => _d2dContext ?? throw new ObjectDisposedException(nameof(DirectCompHost));
     public IDWriteFactory DWrite => _dwriteFactory ?? throw new ObjectDisposedException(nameof(DirectCompHost));
+    public ID3D11Device D3DDevice => _d3dDevice ?? throw new ObjectDisposedException(nameof(DirectCompHost));
+    public ID3D11DeviceContext D3DContext => _d3dContext ?? throw new ObjectDisposedException(nameof(DirectCompHost));
+    public IDXGISwapChain1 SwapChain => _swapChain ?? throw new ObjectDisposedException(nameof(DirectCompHost));
+    public ID2D1Bitmap1? TargetBitmap => _targetBitmap;
+    public float DpiX => _dpiX;
+    public float DpiY => _dpiY;
+
+    public event EventHandler? BeforeResize;
 
     public DirectCompHost(nint hwnd, int width, int height, float dpiScale = 1f)
     {
@@ -156,6 +164,8 @@ public sealed class DirectCompHost : IDisposable
         _dpiX = nextDpi;
         _dpiY = nextDpi;
 
+        BeforeResize?.Invoke(this, EventArgs.Empty);
+
         _d2dContext.Target = null;
         _targetBitmap?.Dispose();
         _targetBitmap = null;
@@ -171,6 +181,16 @@ public sealed class DirectCompHost : IDisposable
         var ctx = Context;
         ctx.BeginDraw();
         ctx.Clear(new Vortice.Mathematics.Color4(0f, 0f, 0f, 0f));
+    }
+
+    public void EndDrawOnly()
+    {
+        Context.EndDraw();
+    }
+
+    public void Present(uint syncInterval = 1)
+    {
+        _swapChain?.Present(syncInterval, PresentFlags.None);
     }
 
     public void EndDrawAndPresent(uint syncInterval = 1)

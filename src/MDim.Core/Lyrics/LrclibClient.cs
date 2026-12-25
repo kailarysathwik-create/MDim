@@ -55,16 +55,27 @@ public sealed class LrclibClient : IDisposable
         string cleanTitle = StripParenthetical(track.Title);
 
         var hits = await SearchAsync(cleanTitle, track.Artist, cancellationToken).ConfigureAwait(false);
-        if (!hits.Any(h => LyricsSelector.GetKind(h) is LyricsKind.Words or LyricsKind.Lines))
+        var seenIds = new HashSet<long>(hits.Select(h => h.Id));
+
+        if (!HasSynced(hits))
         {
             string query = $"{cleanTitle} {track.Artist}".Trim();
-            var fallback = await SearchQueryAsync(query, cancellationToken).ConfigureAwait(false);
-            hits.AddRange(fallback);
+            AddUnique(hits, seenIds, await SearchQueryAsync(query, cancellationToken).ConfigureAwait(false));
         }
 
-        // Also try full title if stripped returned nothing.
-        if (hits.Count == 0 && !string.Equals(cleanTitle, track.Title, StringComparison.Ordinal))
-            hits.AddRange(await SearchQueryAsync($"{track.Title} {track.Artist}".Trim(), cancellationToken).ConfigureAwait(false));
+        // Fallback to title-only search when artist differs (e.g. Spotify lists composer, LRCLIB lists singer).
+        if (!HasSynced(hits) && !string.IsNullOrWhiteSpace(cleanTitle) && !string.IsNullOrWhiteSpace(track.Artist))
+        {
+            AddUnique(hits, seenIds, await SearchQueryAsync(cleanTitle, cancellationToken).ConfigureAwait(false));
+        }
+
+        // Also try full title if stripped returned no synced hits.
+        if (!HasSynced(hits) && !string.Equals(cleanTitle, track.Title.Trim(), StringComparison.Ordinal))
+        {
+            AddUnique(hits, seenIds, await SearchQueryAsync($"{track.Title} {track.Artist}".Trim(), cancellationToken).ConfigureAwait(false));
+            if (!HasSynced(hits))
+                AddUnique(hits, seenIds, await SearchQueryAsync(track.Title.Trim(), cancellationToken).ConfigureAwait(false));
+        }
 
         var best = LyricsSelector.PickBestHit(hits, cleanTitle, track.Artist, durationSec);
         if (best is null || best.Id <= 0)
@@ -79,6 +90,18 @@ public sealed class LrclibClient : IDisposable
             await _cache.SaveAsync(key, doc, cancellationToken).ConfigureAwait(false);
 
         return doc;
+    }
+
+    private static bool HasSynced(List<LyricHit> hits) =>
+        hits.Any(h => LyricsSelector.GetKind(h) is LyricsKind.Words or LyricsKind.Lines);
+
+    private static void AddUnique(List<LyricHit> target, HashSet<long> seenIds, IEnumerable<LyricHit> incoming)
+    {
+        foreach (var hit in incoming)
+        {
+            if (hit.Id <= 0 || seenIds.Add(hit.Id))
+                target.Add(hit);
+        }
     }
 
     internal static LyricDocument BuildDocument(LyricHit hit, double durationFallback)

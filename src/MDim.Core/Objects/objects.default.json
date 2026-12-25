@@ -1,42 +1,158 @@
 {
-  "rain": [
-    "rain", "rains", "raining", "raindrop", "raindrops", "drizzle", "storm", "monsoon", "umbrella",
-    "vaana", "vana", "varsham", "chinuku", "chinukulu", "వాన", "వర్షం", "చినుకు", "చినుకులు",
-    "baarish", "barish", "barsaat", "boond", "barkha", "बारिश", "बरसात", "बूंद", "सावन"
+  "version": 2,
+  "negations": [
+    "no", "not", "never", "without", "dont", "don't", "didnt", "didn't",
+    "aint", "ain't", "wont", "won't", "cant", "can't", "nope", "zero",
+    "nahi", "nahin", "mat", "bina", "na", "kaadu", "ledu", "leni",
+    "లేని", "లేదు", "కాదు", "వద్దు", "नहीं", "मत", "बिना"
   ],
-  "heart": [
-    "heart", "hearts", "heartbeat", "love", "loved", "loving", "darling", "beloved", "romance",
-    "prema", "prem", "hrudayam", "manasu", "priya", "ప్రేమ", "హృదయం", "మనసు",
-    "pyaar", "pyar", "ishq", "mohabbat", "dil", "प्यार", "इश्क", "मोहब्बत", "दिल"
+  "exclusions": [
+    "fall in love",
+    "falling in love",
+    "fell in love",
+    "head over heels",
+    "fire away",
+    "friendly fire",
+    "got fired",
+    "you're fired",
+    "break a leg",
+    "cold shoulder",
+    "rain check",
+    "cloud nine",
+    "time flies",
+    "killing time",
+    "in no time",
+    "shooting for the stars",
+    "burn out",
+    "burned out",
+    "burning out",
+    "star wars",
+    "road rage",
+    "clock in",
+    "clock out",
+    "on the clock",
+    "pocket dial"
   ],
-  "moon": [
-    "moon", "moonlight", "lunar", "crescent", "fullmoon",
-    "chandamama", "chandra", "chandrudu", "vennela", "జాబిల్లి", "చందమామ", "చంద్రుడు", "వెన్నెల",
-    "chaand", "chand", "chandni", "mahtaab", "चाँद", "चांद", "चाँदनी", "चांदनी"
-  ],
-  "star": [
-    "star", "stars", "starlight", "starry", "twinkle", "galaxy", "constellation",
-    "nakshatram", "tara", "chukka", "chukkalu", "నక్షత్రం", "చుక్కలు", "తార",
-    "taara", "taare", "sitara", "sitaare", "तारा", "तारे", "सितारा", "सितारे"
-  ],
-  "fire": [
-    "fire", "flame", "flames", "ember", "embers", "burn", "burning", "spark", "sparks", "blaze",
-    "agni", "manta", "nippu", "jwaala", "అగ్ని", "మంట", "నిప్పు",
-    "aag", "agani", "shola", "chingari", "आग", "ज्वाला", "चिंगारी", "शोला"
-  ],
-  "night": [
-    "night", "midnight", "nighttime", "darkness", "dusk", "firefly", "fireflies", "shadows",
-    "raatri", "ratri", "nisi", "cheekati", "రాత్రి", "చీకటి", "నిశి",
-    "raat", "shab", "andhera", "jugnu", "रात", "अंधेरा", "जुगनू", "शब"
-  ],
-  "bird": [
-    "bird", "birds", "wings", "wing", "feather", "feathers", "fly", "flying", "dove", "sparrow",
-    "pakshi", "pakshulu", "pitta", "guvva", "పక్షి", "పక్షులు", "పిట్ట", "రెక్కలు",
-    "parinda", "parinde", "panchi", "chidiya", "pankh", "परिंदा", "पंछी", "चिड़िया", "पंख"
-  ],
-  "flower": [
-    "flower", "flowers", "petal", "petals", "bloom", "blossom", "rose", "lily", "lotus", "jasmine",
-    "puvvu", "puvvulu", "pushpam", "malle", "గులాబీ", "పువ్వు", "పువ్వులు", "మల్లె",
-    "phool", "gulaab", "gulab", "kamal", "pankhudi", "फूल", "गुलाब", "कमल", "कली"
-  ]
+  "phrases": {
+    "broken-heart": [
+      "broken heart", "heartbreak", "heart broken", "heart is broken", "broke my heart",
+      "break my heart", "shattered heart", "bleeding heart", "torn heart", "empty heart",
+      "pagilina hrudayam", "virigina hrudayam", "toota dil", "dil toota", "dil toot",
+      "విరిగిన హృదయం", "टूटा दिल", "दिल टूटा"
+    ],
+    "flaming-heart": [
+      "heart on fire", "heart is on fire", "burning heart", "heart ablaze",
+      "fire in my heart", "flames in my heart", "dil mein aag", "dil pe aag",
+      "దహిస్తున్న హృదయం", "दिल में आग"
+    ],
+    "rain": [
+      "pouring rain", "heavy rain", "falling rain", "summer rain", "midnight rain",
+      "acid rain", "vaana jallu", "barsaat ki raat"
+    ],
+    "road": [
+      "open road", "long road", "empty road", "lonely road", "country road",
+      "midnight highway", "yellow brick road"
+    ],
+    "city": [
+      "city lights", "neon city", "big city", "city skyline", "midnight city", "city streets"
+    ],
+    "clock": [
+      "ticking clock", "alarm clock", "midnight hour", "running out of time", "hands of time"
+    ],
+    "rose": [
+      "red rose", "white rose", "pink rose", "black rose", "rose petals", "roses are red"
+    ],
+    "crown": [
+      "golden crown", "wear the crown", "heavy is the crown", "paper crown", "diamond crown"
+    ],
+    "sun": [
+      "rising sun", "setting sun", "morning sun", "golden sun", "ray of sunshine"
+    ],
+    "moon": [
+      "full moon", "half moon", "crescent moon", "silver moon", "blue moon"
+    ],
+    "car": [
+      "fast car", "sports car", "race car", "getaway car", "backseat", "driving fast"
+    ],
+    "phone": [
+      "ringing phone", "missed call", "phone call", "calling me", "text me back"
+    ],
+    "butterfly": [
+      "butterflies inside", "golden butterfly", "monarch butterfly"
+    ]
+  },
+  "keywords": {
+    "heart": [
+      "heart", "hearts", "heartbeat", "love", "loved", "loving", "darling", "beloved", "romance", "crush",
+      "prema", "prem", "hrudayam", "manasu", "priya", "ప్రేమ", "హృదయం", "మనసు",
+      "pyaar", "pyar", "ishq", "mohabbat", "dil", "प्यार", "इश्क", "मोहब्बत", "दिल"
+    ],
+    "broken-heart": [
+      "heartbreak", "heartbroken", "heartache", "shattered",
+      "vidipoyina", "virigina", "dhookam", "ధోకా", "విరహం", "दर्द", "जुदाई"
+    ],
+    "rain": [
+      "rain", "rains", "raining", "rainy", "raindrop", "raindrops", "drizzle", "storm", "monsoon", "umbrella", "downpour",
+      "vaana", "vana", "varsham", "chinuku", "chinukulu", "వాన", "వర్షం", "చినుకు", "చినుకులు",
+      "baarish", "barish", "barsaat", "boond", "barkha", "sawan", "बारिश", "बरसात", "बूंद", "सावन"
+    ],
+    "sun": [
+      "sun", "sunlight", "sunshine", "sunny", "sunrise", "sunset", "daylight", "dawn", "golden", "rays",
+      "sooryudu", "surya", "poddu", "సూర్యుడు", "ఉదయం", "ఎండ",
+      "sooraj", "suraj", "dhoop", "subah", "savera", "सूरज", "धूप", "सुबह"
+    ],
+    "moon": [
+      "moon", "moonlight", "lunar", "crescent", "fullmoon", "moonglow",
+      "chandamama", "chandra", "chandrudu", "vennela", "జాబిల్లి", "చందమామ", "చంద్రుడు", "వెన్నెల",
+      "chaand", "chand", "chandni", "mahtaab", "चाँद", "चांद", "चाँदनी", "चांदनी"
+    ],
+    "star": [
+      "star", "stars", "starlight", "starry", "twinkle", "galaxy", "constellation", "supernova",
+      "nakshatram", "tara", "chukka", "chukkalu", "నక్షత్రం", "చుక్కలు", "తార",
+      "taara", "taare", "sitara", "sitaare", "तारा", "तारे", "सितारा", "सितारे"
+    ],
+    "fire": [
+      "fire", "flame", "flames", "ember", "embers", "blaze", "inferno", "bonfire", "spark", "sparks", "burn", "burning",
+      "agni", "manta", "nippu", "jwaala", "అగ్ని", "మంట", "నిప్పు",
+      "aag", "agani", "shola", "chingari", "आग", "ज्वाला", "चिंगारी", "शोला"
+    ],
+    "car": [
+      "car", "cars", "coupe", "sedan", "drive", "driving", "ride", "dashboard", "headlights", "engine", "wheels", "wheel", "steering", "turbo",
+      "kaaru", "bandi", "కారు", "బండి", "गाड़ी", "कार"
+    ],
+    "road": [
+      "road", "roads", "highway", "freeway", "street", "streets", "avenue", "lane", "route", "journey", "mile", "miles", "path",
+      "daari", "margam", "రహదారి", "దారి", "రోడ్డు",
+      "sadak", "raasta", "rasta", "सड़क", "रास्ता"
+    ],
+    "city": [
+      "city", "cities", "town", "downtown", "skyline", "skyscraper", "tower", "towers", "metro", "rooftop", "avenue",
+      "nagaram", "pattanam", "నగరం", "పట్టణం",
+      "shahar", "shehar", "शहर", "नगर"
+    ],
+    "clock": [
+      "clock", "clocks", "watch", "tick", "ticking", "hour", "hours", "minute", "minutes", "midnight", "timer", "o'clock", "oclock",
+      "gadiyaram", "samayam", "గడియారం", "సమయం",
+      "ghadi", "waqt", "samay", "घड़ी", "वक्त", "समय"
+    ],
+    "phone": [
+      "phone", "call", "calling", "ring", "ringing", "text", "texting", "message", "dial", "voicemail", "mobile", "screen", "notification",
+      "cell", "ఫోన్", "కాల్", "फ़ोन", "फोन", "कॉल"
+    ],
+    "rose": [
+      "rose", "roses", "flower", "flowers", "blossom", "petal", "petals", "bouquet", "thorn", "thorns",
+      "gulabi", "puvvu", "puvvulu", "గులాబీ", "పువ్వు", "పువ్వులు",
+      "gulaab", "gulab", "phool", "गुलाब", "फूल"
+    ],
+    "butterfly": [
+      "butterfly", "butterflies", "moth", "monarch", "cocoon", "wings",
+      "seethakoka", "సీతాకోక", "సీతాకోకచిలుక",
+      "titli", "titliyan", "तितली", "तितलियाँ"
+    ],
+    "crown": [
+      "crown", "crowns", "king", "queen", "royal", "throne", "empire", "kingdom", "reign", "majesty", "tiara",
+      "kireetam", "raju", "rani", "కిరీటం", "రాజు", "రాణి",
+      "taaj", "mukut", "raja", "ताज", "मुकुट", "राजा", "रानी"
+    ]
+  }
 }

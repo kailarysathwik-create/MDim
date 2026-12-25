@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MDim.Core/MDim.Core.csproj" />
+    <Project Path="src/MDim.Probe/MDim.Probe.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MDim.Core.Tests/MDim.Core.Tests.csproj" />
+  </Folder>
+</Solution>

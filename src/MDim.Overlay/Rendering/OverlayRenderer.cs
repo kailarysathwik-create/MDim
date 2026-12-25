@@ -21,8 +21,8 @@ public sealed class OverlayRenderState
     public bool LyricsOnDesktopOnly { get; set; } = true;
     public bool ShowObjects { get; set; } = true;
     public float ObjectIntensity { get; set; } = 0.7f;
-    public float LyricVerticalPosition { get; set; } = 0f;
-    public float LyricSizeScale { get; set; } = 1.0f;
+    public float LyricVerticalPosition { get; set; } = -0.16f;
+    public float LyricSizeScale { get; set; } = 1.18f;
     public MotionIntensity MotionIntensity { get; set; } = MotionIntensity.Calm;
     public string LightStyleId { get; set; } = "flow";
     public string LyricStyleId { get; set; } = "handwriting";

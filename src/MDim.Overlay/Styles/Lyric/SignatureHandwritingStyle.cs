@@ -55,7 +55,6 @@ public sealed class SignatureHandwritingStyle : ID2DLyricStyle, IDisposable
     private int _pretracedUpToLine = -1;
     private IReadOnlyList<LyricLine>? _lastLinesRef;
 
-    private Vector2 _driftDir = new(0.85f, -0.35f);
     private Vector2 _driftPos = Vector2.Zero;
     private bool _phrasePending;
     private bool _disposed;
@@ -135,20 +134,9 @@ public sealed class SignatureHandwritingStyle : ID2DLyricStyle, IDisposable
             }
         }
 
-        // Smooth tempo-coupled drift (stops when motion is Off).
-        float motionK = TextMotionHelper.IntensityScale(frame.MotionIntensity);
-        if (motionK > 0f)
-        {
-            float bpm = Math.Clamp(frame.SongTempoFactor * 94f, 55f, 155f);
-            float dtMs = Math.Clamp(frame.DeltaSeconds * 1000f, 0f, 50f);
-            _driftPos += new Vector2(_driftDir.X * bpm * 0.00018f * dtMs, _driftDir.Y * bpm * 0.00010f * dtMs) * motionK;
-            _driftPos.X = Math.Clamp(_driftPos.X, -22f, 22f);
-            _driftPos.Y = Math.Clamp(_driftPos.Y, -12f, 12f);
-        }
-        else
-        {
-            _driftPos = Vector2.Zero;
-        }
+        // Continuous silky Lissajous drift driven by song time (never clamps awkwardly against a wall).
+        var (dx, dy) = TextMotionHelper.AmbientDrift(t, frame.SongTempoFactor, frame.MotionIntensity);
+        _driftPos = new Vector2(dx * 1.35f, dy * 1.25f);
 
         // Smooth enter & exit dissolve (never pops!).
         double totalLineDur = Math.Max(0.8, _activeLineEnd - _activeLineStart);
@@ -196,8 +184,8 @@ public sealed class SignatureHandwritingStyle : ID2DLyricStyle, IDisposable
         int wordCount = line.Words is { Count: > 0 } wl
             ? wl.Count
             : line.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
-        float punchBoost = wordCount <= 2 ? 1.16f : (line.Text.Length <= 14 ? 1.08f : 1.0f);
-        return Math.Min(198f, viewportW / 5.2f) * Math.Clamp(sizeScale, 0.5f, 1.8f) * punchBoost;
+        float punchBoost = wordCount <= 2 ? 1.18f : (line.Text.Length <= 14 ? 1.10f : 1.0f);
+        return Math.Min(236f, viewportW / 4.3f) * Math.Clamp(sizeScale, 0.5f, 1.8f) * punchBoost;
     }
 
     private void PretraceUpcoming(
@@ -243,8 +231,6 @@ public sealed class SignatureHandwritingStyle : ID2DLyricStyle, IDisposable
         ClearInkBuffers(ctx.Canvas);
         _phrasePending = false;
 
-        float angle = (float)((lineIdx * 2.39996) % (Math.PI * 2.0));
-        _driftDir = new Vector2(MathF.Cos(angle), MathF.Sin(angle));
         _driftPos = Vector2.Zero;
 
         var rawWords = line.Words is { Count: > 0 } wl

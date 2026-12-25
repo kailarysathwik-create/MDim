@@ -31,7 +31,29 @@ public sealed class SettingsStore
                 string json = File.ReadAllText(FilePath);
                 var loaded = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
                 if (loaded is not null)
+                {
+                    int diskVersion = 1;
+                    using (var doc = JsonDocument.Parse(json))
+                    {
+                        if (doc.RootElement.ValueKind == JsonValueKind.Object &&
+                            doc.RootElement.TryGetProperty("configVersion", out var vp) &&
+                            vp.TryGetInt32(out int parsed))
+                        {
+                            diskVersion = parsed;
+                        }
+                    }
+
+                    if (diskVersion < AppSettings.CurrentConfigVersion)
+                    {
+                        if (Math.Abs(loaded.LyricVerticalPosition) < 0.01f)
+                            loaded.LyricVerticalPosition = -0.16f;
+                        if (Math.Abs(loaded.LyricSizeScale - 1.0f) < 0.01f)
+                            loaded.LyricSizeScale = 1.18f;
+                        loaded.ConfigVersion = AppSettings.CurrentConfigVersion;
+                        Save(loaded);
+                    }
                     return loaded;
+                }
             }
         }
         catch

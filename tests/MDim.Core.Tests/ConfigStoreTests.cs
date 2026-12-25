@@ -67,4 +67,31 @@ public sealed class ConfigStoreTests
             if (File.Exists(tempPath)) File.Delete(tempPath);
         }
     }
+
+    [Fact]
+    public void SettingsStore_MigratesV1PositionAndSizeDefaults()
+    {
+        string tempPath = Path.Combine(Path.GetTempPath(), $"mdim-migrate-{Guid.NewGuid():N}.json");
+        try
+        {
+            File.WriteAllText(tempPath, """
+                {
+                  "lightStyleId": "flow",
+                  "lyricStyleId": "big-line",
+                  "lyricVerticalPosition": 0,
+                  "lyricSizeScale": 1
+                }
+                """);
+            var store = new SettingsStore(tempPath);
+            var migrated = store.Load();
+
+            Assert.Equal(AppSettings.CurrentConfigVersion, migrated.ConfigVersion);
+            Assert.Equal(-0.16f, migrated.LyricVerticalPosition, 3);
+            Assert.Equal(1.18f, migrated.LyricSizeScale, 3);
+        }
+        finally
+        {
+            if (File.Exists(tempPath)) File.Delete(tempPath);
+        }
+    }
 }

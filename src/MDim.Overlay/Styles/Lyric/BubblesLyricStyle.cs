@@ -44,10 +44,11 @@ public sealed class BubblesLyricStyle : ID2DLyricStyle
 
         float w = frame.ViewportWidth;
         float h = frame.ViewportHeight;
-        float maxBubbleW = Math.Min(w * 0.70f, 840f);
-        float centerX = frame.WorkAreaCenterX > 0 ? frame.WorkAreaCenterX : w * 0.5f;
+        float maxBubbleW = Math.Min(w * 0.76f, 940f);
+        var (driftX, driftY) = TextMotionHelper.AmbientDrift(frame.SongPositionSeconds, frame.SongTempoFactor, frame.MotionIntensity);
+        float centerX = (frame.WorkAreaCenterX > 0 ? frame.WorkAreaCenterX : w * 0.5f) + driftX;
         float bottomY = (frame.WorkAreaCenterY > 0 ? frame.WorkAreaCenterY : h * 0.5f)
-                        + h * 0.16f + frame.LyricVerticalPosition * (h * 0.28f);
+                        + h * 0.14f + frame.LyricVerticalPosition * (h * 0.34f) + driftY;
 
         float enterAge = (float)Math.Max(0.0, frame.ElapsedSeconds - _lineEnteredAt);
         float enterT = Math.Clamp(enterAge / 0.30f, 0f, 1f);
@@ -80,8 +81,8 @@ public sealed class BubblesLyricStyle : ID2DLyricStyle
             }
 
             string fam = ctx.Fonts?.PickFamilyForText(displayText, isDisplay: false) ?? BundledFonts.DisplayLatin;
-            float baseSize = Math.Clamp(h * 0.036f, 20f, 34f) * Math.Clamp(frame.LyricSizeScale, 0.5f, 1.8f);
-            float size = displayText.Length <= 14 ? baseSize * 1.12f : (displayText.Length > 42 ? baseSize * 0.86f : baseSize);
+            float baseSize = Math.Clamp(h * 0.046f, 26f, 46f) * Math.Clamp(frame.LyricSizeScale, 0.5f, 1.8f);
+            float size = displayText.Length <= 14 ? baseSize * 1.14f : (displayText.Length > 42 ? baseSize * 0.88f : baseSize);
             using var fmt = ctx.Fonts is not null
                 ? ctx.Fonts.CreateFormat(fam, size, FontWeight.SemiBold, TextAlignment.Leading, ParagraphAlignment.Near, WordWrapping.Wrap)
                 : _format;

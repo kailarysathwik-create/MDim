@@ -60,6 +60,11 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle
         float w = frame.ViewportWidth;
         float h = frame.ViewportHeight;
         float dt = Math.Clamp(frame.DeltaSeconds, 0f, 0.1f);
+        float sizeScale = Math.Clamp(frame.LyricSizeScale, 0.5f, 1.8f);
+        float cx = frame.WorkAreaCenterX > 0 ? frame.WorkAreaCenterX : w * 0.5f;
+        float cy = (frame.WorkAreaCenterY > 0 ? frame.WorkAreaCenterY : h * 0.5f)
+                   + frame.LyricVerticalPosition * (h * 0.34f);
+        var (driftX, driftY) = TextMotionHelper.AmbientDrift(frame.SongPositionSeconds, frame.SongTempoFactor, frame.MotionIntensity);
 
         // Determine active word string.
         string activeWord = string.Empty;
@@ -130,7 +135,7 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle
                 {
                     float localT = Math.Clamp((age + prog * 0.22f - p.Delay) / 0.26f, 0f, 1f);
                     float ease = 1f - MathF.Pow(1f - localT, 3f);
-                    float y = p.TargetY - (1f - ease) * p.SpawnOffsetY;
+                    float y = p.TargetY - (1f - ease) * p.SpawnOffsetY + driftY;
                     bool locked = localT >= 0.99f;
 
                     char glyph = locked ? p.Glyph : RainChars[(int)((frame.ElapsedSeconds * 18 + p.TargetX) % RainChars.Length)];
@@ -138,7 +143,7 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle
                         ? RgbColor.Lerp(frame.Color0, RgbColor.White, 0.52f)
                         : frame.Color0;
                     float alpha = locked ? 0.96f : (0.35f + 0.55f * ease);
-                    atlas.DrawChar(ctx.Canvas, glyph, p.TargetX, y, cw, ch, new Color4(col.Rf, col.Gf, col.Bf, alpha));
+                    atlas.DrawChar(ctx.Canvas, glyph, p.TargetX + driftX, y, cw, ch, new Color4(col.Rf, col.Gf, col.Bf, alpha));
                 }
             }
         }
@@ -150,14 +155,14 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle
         // Small crisp context line underneath using bundled OFL font (Mandali/Kalam/JetBrains Mono).
         {
             string ctxFam = ctx.Fonts?.PickFamilyForText(line.Text, isDisplay: false) ?? BundledFonts.AsciiMono;
-            float ctxSize = Math.Clamp(h * 0.026f, 15f, 24f);
+            float ctxSize = Math.Clamp(h * 0.032f, 18f, 28f) * Math.Clamp(sizeScale * 0.92f, 0.7f, 1.4f);
             using var ctxFmt = ctx.Fonts is not null
                 ? ctx.Fonts.CreateFormat(ctxFam, ctxSize, FontWeight.Medium, TextAlignment.Center, ParagraphAlignment.Near, WordWrapping.Wrap)
                 : _contextFormat!;
-            float ctxY = h * 0.81f;
-            var rect = new Rect(w * 0.15f, ctxY, w * 0.70f, 52f);
-            using var shadow = ctx.Canvas.CreateSolidColorBrush(new Color4(0f, 0f, 0f, 0.55f));
-            using var brush = ctx.Canvas.CreateSolidColorBrush(new Color4(1f, 1f, 1f, 0.65f));
+            float ctxY = Math.Min(h - 90f, cy + h * 0.16f + driftY * 0.4f);
+            var rect = new Rect(cx - w * 0.39f + driftX * 0.4f, ctxY, w * 0.78f, 80f);
+            using var shadow = ctx.Canvas.CreateSolidColorBrush(new Color4(0f, 0f, 0f, 0.62f));
+            using var brush = ctx.Canvas.CreateSolidColorBrush(new Color4(1f, 1f, 1f, 0.72f));
             ctx.Canvas.DrawText(line.Text, ctxFmt, new Rect(rect.X, rect.Y + 2f, rect.Width, rect.Height), shadow);
             ctx.Canvas.DrawText(line.Text, ctxFmt, rect, brush);
         }
@@ -166,15 +171,15 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle
         if (activeWord.Length > 0 && !IsAsciiOnly(activeWord))
         {
             string fbFam = ctx.Fonts?.PickFamilyForText(activeWord, isDisplay: true) ?? BundledFonts.TeluguDisplay;
-            float fbSize = Math.Clamp(h * 0.075f, 36f, 72f);
+            float fbSize = Math.Clamp(h * 0.098f, 46f, 96f) * sizeScale;
             using var fbFmt = ctx.Fonts is not null
                 ? ctx.Fonts.CreateFormat(fbFam, fbSize, FontWeight.Normal, TextAlignment.Center, ParagraphAlignment.Center, WordWrapping.NoWrap)
                 : _fallbackFormat!;
-            var rect = new Rect(w * 0.15f, h * 0.45f, w * 0.70f, 120f);
+            var rect = new Rect(cx - w * 0.40f + driftX, cy - fbSize * 0.90f + driftY, w * 0.80f, fbSize * 1.80f);
             var c = RgbColor.Lerp(frame.Color0, RgbColor.White, 0.45f);
-            using var shadow = ctx.Canvas.CreateSolidColorBrush(new Color4(0f, 0f, 0f, 0.6f));
+            using var shadow = ctx.Canvas.CreateSolidColorBrush(new Color4(0f, 0f, 0f, 0.65f));
             using var brush = ctx.Canvas.CreateSolidColorBrush(new Color4(c.Rf, c.Gf, c.Bf, 0.98f));
-            ctx.Canvas.DrawText(activeWord, fbFmt, new Rect(rect.X, rect.Y + 2f, rect.Width, rect.Height), shadow);
+            ctx.Canvas.DrawText(activeWord, fbFmt, new Rect(rect.X, rect.Y + 3f, rect.Width, rect.Height), shadow);
             ctx.Canvas.DrawText(activeWord, fbFmt, rect, brush);
         }
     }
@@ -193,16 +198,16 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle
         float totalW = upper.Length * glyphW - stepX;
 
         // Auto-fit and scale cleanly inside 76% of the monitor work area width, honoring LyricSizeScale.
-        float maxW = w * 0.76f;
+        float maxW = w * 0.80f;
         float sizeScale = Math.Clamp(frame.LyricSizeScale, 0.5f, 1.8f);
-        float scale = (totalW > maxW ? maxW / totalW : Math.Min(1.65f, (maxW * 0.58f) / Math.Max(1f, totalW))) * sizeScale;
+        float scale = (totalW > maxW ? maxW / totalW : Math.Min(1.90f, (maxW * 0.66f) / Math.Max(1f, totalW))) * sizeScale;
         stepX *= scale;
         stepY *= scale;
         glyphW = 6f * stepX;
         totalW = upper.Length * glyphW - stepX;
 
         float cx = frame.WorkAreaCenterX > 0 ? frame.WorkAreaCenterX : w * 0.5f;
-        float cy = (frame.WorkAreaCenterY > 0 ? frame.WorkAreaCenterY : h * 0.5f) + frame.LyricVerticalPosition * (h * 0.30f);
+        float cy = (frame.WorkAreaCenterY > 0 ? frame.WorkAreaCenterY : h * 0.5f) + frame.LyricVerticalPosition * (h * 0.34f);
         float startX = cx - totalW * 0.5f;
         float startY = cy - (7f * stepY) * 0.5f;
         var rng = Random.Shared;

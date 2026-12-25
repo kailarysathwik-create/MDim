@@ -94,6 +94,24 @@ public static class TextMotionHelper
     }
 
     /// <summary>
+    /// Gentle continuous Lissajous drift driven purely by song time so pause/seek stay exact.
+    /// Keeps lyrics feeling weightless and alive without sacrificing readability.
+    /// </summary>
+    public static (float X, float Y) AmbientDrift(double songTime, float tempoFactor, MotionIntensity mode)
+    {
+        float k = IntensityScale(mode);
+        if (k <= 0f)
+            return (0f, 0f);
+
+        double speed = Math.Clamp(tempoFactor, 0.72f, 1.35f);
+        float t = (float)(songTime * speed);
+        float ampX = 7.5f * k;
+        float ampY = 5.0f * k;
+        return (MathF.Sin(t * 0.58f) * ampX + MathF.Sin(t * 0.27f) * ampX * 0.35f,
+                MathF.Cos(t * 0.43f) * ampY + MathF.Sin(t * 0.89f) * ampY * 0.25f);
+    }
+
+    /// <summary>
     /// Long held note breathing glow (0.85..1.18) and gentle vertical float (+/- 4px).
     /// </summary>
     public static (float GlowMult, float FloatY) HeldBreath(double songTime, float holdAge, MotionIntensity mode)

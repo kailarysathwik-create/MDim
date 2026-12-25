@@ -122,7 +122,7 @@ public sealed class ZhangSuenTracer : IDisposable
                     ? BundledFonts.Hindi
                     : BundledFonts.HandwritingLatin; // Sacramento signature font
 
-            float fontSize = (isTelugu || isDevanagari) ? size * 0.62f : size;
+            float fontSize = (isTelugu || isDevanagari) ? size * 0.76f : size;
 
             using var fmt = bundledFonts is not null && bundledFonts.HasFamily(family)
                 ? bundledFonts.CreateFormat(family, fontSize, FontWeight.Normal, TextAlignment.Leading, ParagraphAlignment.Near, WordWrapping.NoWrap)

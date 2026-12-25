@@ -34,11 +34,11 @@ public sealed class BigLineLyricStyle : ID2DLyricStyle
         float cy = (frame.WorkAreaCenterY > 0 ? frame.WorkAreaCenterY : h * 0.5f)
                    + frame.LyricVerticalPosition * (h * 0.34f);
 
-        float maxW = w * 0.70f;
+        float maxW = w * 0.78f;
         float left = cx - maxW * 0.5f;
         float sizeScale = Math.Clamp(frame.LyricSizeScale, 0.5f, 1.8f);
-        float punchBoost = frame.CurrentLine is not null && frame.CurrentLine.Text.Length is > 0 and <= 16 ? 1.18f : 1.0f;
-        float baseSize = Math.Clamp(h * 0.070f, 34f, 72f) * sizeScale * punchBoost;
+        float punchBoost = frame.CurrentLine is not null && frame.CurrentLine.Text.Length is > 0 and <= 18 ? 1.20f : 1.0f;
+        float baseSize = Math.Clamp(h * 0.090f, 44f, 94f) * sizeScale * punchBoost;
 
         int lineIdx = frame.CurrentLineIndex;
         var current = frame.CurrentLine;
@@ -53,6 +53,7 @@ public sealed class BigLineLyricStyle : ID2DLyricStyle
             return;
         }
 
+        var (driftX, driftY) = TextMotionHelper.AmbientDrift(frame.SongPositionSeconds, tempo, frame.MotionIntensity);
         var (enterY, enterAlpha, enterBlur) = TextMotionHelper.LineEnter(frame.SongPositionSeconds, current.Time, frame.MotionIntensity, tempo);
         enterAlpha *= Math.Clamp(frame.LyricOpacity, 0f, 1f);
         if (enterAlpha <= 0.005f) return;
@@ -70,7 +71,7 @@ public sealed class BigLineLyricStyle : ID2DLyricStyle
         string displayText = BalanceTwoLines(ctx, current.Text, format, maxW);
         using var layout = ctx.DWrite.CreateTextLayout(displayText, format, maxW, mainSize * 3.0f);
         var metrics = layout.Metrics;
-        var drawOrigin = new Vector2(left, cy - metrics.Height * 0.5f + enterY + floatY);
+        var drawOrigin = new Vector2(left + driftX, cy - metrics.Height * 0.5f + enterY + floatY + driftY);
 
         // Previous line above (small & faint) measured against real active line height
         int prevIdx = FindNeighborNonEmpty(lines, lineIdx - 1, -1);
@@ -79,18 +80,20 @@ public sealed class BigLineLyricStyle : ID2DLyricStyle
             var prev = lines[prevIdx];
             double exitStart = current.Time;
             var (exY, exScale, exAlpha) = TextMotionHelper.LineExit(frame.SongPositionSeconds, exitStart, frame.MotionIntensity, tempo);
-            DrawCaption(ctx, prev.Text, left, cy - metrics.Height * 0.5f - 34f + (exY + 64f) * 0.25f, maxW, baseSize * 0.42f * exScale, exAlpha * 0.85f);
+            float capGap = Math.Max(42f, mainSize * 0.62f);
+            DrawCaption(ctx, prev.Text, left + driftX * 0.45f, cy - metrics.Height * 0.5f - capGap + (exY + 64f) * 0.25f + driftY * 0.45f, maxW, baseSize * 0.38f * exScale, exAlpha * 0.85f);
         }
 
         // Next line below (fainter) with generous vertical clearance
         int nextIdx = FindNeighborNonEmpty(lines, lineIdx + 1, +1);
         if (nextIdx >= 0)
         {
-            DrawCaption(ctx, lines[nextIdx].Text, left, cy + metrics.Height * 0.5f + 36f, maxW, baseSize * 0.40f, 0.24f);
+            float capGap = Math.Max(42f, mainSize * 0.62f);
+            DrawCaption(ctx, lines[nextIdx].Text, left - driftX * 0.35f, cy + metrics.Height * 0.5f + capGap + driftY * 0.35f, maxW, baseSize * 0.36f, 0.26f);
         }
 
         var savedT = ctx.Canvas.Transform;
-        ctx.Canvas.Transform = Matrix3x2.CreateScale(bassScale, bassScale, new Vector2(cx, cy + enterY + floatY)) * savedT;
+        ctx.Canvas.Transform = Matrix3x2.CreateScale(bassScale, bassScale, new Vector2(cx + driftX, cy + enterY + floatY + driftY)) * savedT;
 
         try
         {

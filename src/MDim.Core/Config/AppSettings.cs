@@ -4,6 +4,9 @@ namespace MDim.Core.Config;
 
 public sealed class AppSettings
 {
+    public const int CurrentConfigVersion = 2;
+    public int ConfigVersion { get; set; } = CurrentConfigVersion;
+
     public bool ShowGlow { get; set; } = true;
     public bool ShowLyrics { get; set; } = true;
     public bool LyricsOnDesktopOnly { get; set; } = true;
@@ -25,8 +28,8 @@ public sealed class AppSettings
     public string ManualColor1 { get; set; } = "#8f3dff";
     public string ManualColor2 { get; set; } = "#ff6a2b";
 
-    public float LyricVerticalPosition { get; set; } = 0f;
-    public float LyricSizeScale { get; set; } = 1.0f;
+    public float LyricVerticalPosition { get; set; } = -0.16f;
+    public float LyricSizeScale { get; set; } = 1.18f;
     public MotionIntensity MotionIntensity { get; set; } = MotionIntensity.Calm;
 
     public bool StartWithWindows { get; set; } = false;

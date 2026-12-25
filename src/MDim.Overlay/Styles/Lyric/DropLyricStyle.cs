@@ -39,14 +39,15 @@ public sealed class DropLyricStyle : ID2DLyricStyle
 
         float w = frame.ViewportWidth;
         float h = frame.ViewportHeight;
-        float maxW = w * 0.70f;
-        float cx = frame.WorkAreaCenterX > 0 ? frame.WorkAreaCenterX : w * 0.5f;
+        float maxW = w * 0.78f;
+        var (driftX, driftY) = TextMotionHelper.AmbientDrift(frame.SongPositionSeconds, frame.SongTempoFactor, frame.MotionIntensity);
+        float cx = (frame.WorkAreaCenterX > 0 ? frame.WorkAreaCenterX : w * 0.5f) + driftX;
         float left = cx - maxW * 0.5f;
         float baseY = (frame.WorkAreaCenterY > 0 ? frame.WorkAreaCenterY : h * 0.5f)
-                      + frame.LyricVerticalPosition * (h * 0.34f);
+                      + frame.LyricVerticalPosition * (h * 0.34f) + driftY;
 
         string family = ctx.Fonts?.PickFamilyForText(line.Text, isDisplay: true) ?? BundledFonts.DisplayLatin;
-        float baseSize = Math.Clamp(h * 0.064f, 32f, 64f) * Math.Clamp(frame.LyricSizeScale, 0.5f, 1.8f);
+        float baseSize = Math.Clamp(h * 0.082f, 42f, 84f) * Math.Clamp(frame.LyricSizeScale, 0.5f, 1.8f);
         float fitSize = TextMotionHelper.FitFontSize(ctx, line.Text, family, baseSize, maxW, maxLines: 2);
         using var activeFormat = ctx.Fonts is not null
             ? ctx.Fonts.CreateFormat(family, fitSize, FontWeight.SemiBold, TextAlignment.Center, ParagraphAlignment.Near, WordWrapping.Wrap)

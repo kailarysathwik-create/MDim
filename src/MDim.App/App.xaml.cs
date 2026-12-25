@@ -51,7 +51,7 @@ public partial class App : Application
 
         try
         {
-            AppLogger.Info($"Starting MDim v1.7.0 (args: {string.Join(' ', e.Args)})");
+            AppLogger.Info($"Starting MDim v{UpdateChecker.GetCurrentVersionString()} (args: {string.Join(' ', e.Args)})");
             _controller = new AppController();
             _controller.NightModeRequested += (_, enable) =>
                 Dispatcher.InvokeAsync(() => { if (enable) EnterNightMode(); else ExitNightMode(lockSession: true); });

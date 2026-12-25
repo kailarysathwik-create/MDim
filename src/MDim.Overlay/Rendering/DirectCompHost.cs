@@ -106,7 +106,7 @@ public sealed class DirectCompHost : IDisposable
             Stereo = false,
             SampleDescription = new SampleDescription(1, 0),
             BufferUsage = Usage.RenderTargetOutput,
-            BufferCount = 2,
+            BufferCount = 3,
             Scaling = Scaling.Stretch,
             SwapEffect = SwapEffect.FlipSequential,
             AlphaMode = Vortice.DXGI.AlphaMode.Premultiplied
@@ -170,7 +170,7 @@ public sealed class DirectCompHost : IDisposable
         _targetBitmap?.Dispose();
         _targetBitmap = null;
 
-        _swapChain.ResizeBuffers(2, (uint)_width, (uint)_height, Format.B8G8R8A8_UNorm, SwapChainFlags.None);
+        _swapChain.ResizeBuffers(3, (uint)_width, (uint)_height, Format.B8G8R8A8_UNorm, SwapChainFlags.None);
         _d2dContext.SetDpi(_dpiX, _dpiY);
         CreateTargetBitmap();
         _dcompDevice?.Commit();

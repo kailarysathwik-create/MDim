@@ -4,7 +4,7 @@ namespace MDim.Core.Config;
 
 public sealed class AppSettings
 {
-    public const int CurrentConfigVersion = 2;
+    public const int CurrentConfigVersion = 3;
     public int ConfigVersion { get; set; } = CurrentConfigVersion;
 
     public bool ShowGlow { get; set; } = true;

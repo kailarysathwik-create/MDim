@@ -13,8 +13,8 @@ namespace MDim.Overlay.Rendering;
 
 /// <summary>
 /// Renders centered, bass-reactive rounded album art with title/artist when a track
-/// has no synced lyrics (preventing out-of-sync guessed lyrics on tracks like regional songs).
-/// Decodes the cover image once per track into a cached ID2D1Bitmap1.
+/// has no synced lyrics. Caches the decoded bitmap, text layouts, and brushes once per track
+/// for zero per-frame allocations and silky 60 fps.
 /// </summary>
 public sealed class AlbumArtRenderer : IDisposable
 {
@@ -24,6 +24,31 @@ public sealed class AlbumArtRenderer : IDisposable
     private int _bmpHeight;
     private float _beatPulse;
     private float _fadeAlpha;
+
+    private string _cachedTitle = string.Empty;
+    private float _cachedTitleSize;
+    private float _cachedTextW;
+    private IDWriteTextFormat? _titleFmt;
+    private IDWriteTextLayout? _titleLayout;
+
+    private string _cachedArtist = string.Empty;
+    private float _cachedArtistSize;
+    private IDWriteTextFormat? _artistFmt;
+    private IDWriteTextLayout? _artistLayout;
+
+    private ID2D1SolidColorBrush? _shadowBrush;
+    private ID2D1SolidColorBrush? _rimBrush;
+    private ID2D1SolidColorBrush? _titleBrush;
+    private ID2D1SolidColorBrush? _artistBrush;
+    private ID2D1SolidColorBrush? _fallbackBrush;
+    private ID2D1GradientStopCollection? _haloStops;
+    private ID2D1RadialGradientBrush? _haloBrush;
+    private RgbColor _haloC0;
+    private RgbColor _haloC1;
+
+    private ID2D1Layer? _clipLayer;
+    private float _cachedGeoX, _cachedGeoY, _cachedGeoSize, _cachedGeoR;
+    private ID2D1RoundedRectangleGeometry? _roundedGeo;
 
     public void EnsureBitmap(ID2D1DeviceContext ctx, byte[]? imageBytes)
     {
@@ -48,9 +73,7 @@ public sealed class AlbumArtRenderer : IDisposable
             var (pixels, width, height) = decoded.Value;
             var props = new BitmapProperties1(
                 new PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied),
-                96f,
-                96f,
-                BitmapOptions.None);
+                96f, 96f, BitmapOptions.None);
 
             unsafe
             {
@@ -87,12 +110,11 @@ public sealed class AlbumArtRenderer : IDisposable
         if (_fadeAlpha <= 0.01f)
             return;
 
-        if (frame.BeatTriggered)
-            _beatPulse = 1f;
-        else
-            _beatPulse = Math.Max(0f, _beatPulse - dt * 4.2f);
+        if (frame.BeatTriggered) _beatPulse = 1f;
+        else _beatPulse = Math.Max(0f, _beatPulse - dt * 4.2f);
 
         EnsureBitmap(ctx.Canvas, imageBytes);
+        EnsureBrushes(ctx.Canvas, frame.Color0, frame.Color1);
 
         float minDim = Math.Min(frame.ViewportWidth, frame.ViewportHeight);
         float baseSize = Math.Clamp(minDim * 0.25f * Math.Clamp(frame.LyricSizeScale, 0.7f, 1.55f), 170f, 360f);
@@ -111,46 +133,38 @@ public sealed class AlbumArtRenderer : IDisposable
         float top = cy - artSize * 0.5f - 18f;
         float radius = Math.Clamp(artSize * 0.095f, 16f, 32f);
 
-        var c0 = frame.Color0;
-        var c1 = frame.Color1;
-
-        // 1. Soft palette-colored halo bloom behind the album cover
+        // 1. Cached halo bloom behind cover art
         float haloR = artSize * (0.86f + frame.BassLevel * 0.14f + _beatPulse * 0.08f);
         var haloCenter = new Vector2(cx, top + artSize * 0.5f);
-        GradientStop[] haloStops =
-        [
-            new(0.0f, new Color4(c0.R / 255f, c0.G / 255f, c0.B / 255f, 0.44f * _fadeAlpha)),
-            new(0.55f, new Color4(c1.R / 255f, c1.G / 255f, c1.B / 255f, 0.18f * _fadeAlpha)),
-            new(1.0f, new Color4(0f, 0f, 0f, 0f))
-        ];
-        using (var stopCol = ctx.Canvas.CreateGradientStopCollection(haloStops, Gamma.Linear, ExtendMode.Clamp))
-        using (var haloBrush = ctx.Canvas.CreateRadialGradientBrush(
-            new RadialGradientBrushProperties(haloCenter, Vector2.Zero, haloR, haloR), stopCol))
-        {
-            ctx.Canvas.FillEllipse(new Ellipse(haloCenter, haloR, haloR), haloBrush);
-        }
+        _haloBrush!.Center = haloCenter;
+        _haloBrush.RadiusX = haloR;
+        _haloBrush.RadiusY = haloR;
+        _haloBrush.Opacity = _fadeAlpha;
+        ctx.Canvas.FillEllipse(new Ellipse(haloCenter, haloR, haloR), _haloBrush);
 
         // 2. Soft dark elevation drop shadow
-        using (var shadowBrush = ctx.Canvas.CreateSolidColorBrush(new Color4(0f, 0f, 0f, 0.48f * _fadeAlpha)))
-        {
-            var shadowRect = new RoundedRectangle(new System.Drawing.RectangleF(left, top + 12f, artSize, artSize), radius, radius);
-            ctx.Canvas.FillRoundedRectangle(shadowRect, shadowBrush);
-        }
+        _shadowBrush!.Color = new Color4(0f, 0f, 0f, 0.48f * _fadeAlpha);
+        ctx.Canvas.FillRoundedRectangle(new RoundedRectangle(new System.Drawing.RectangleF(left, top + 12f, artSize, artSize), radius, radius), _shadowBrush);
 
-        // 3. Rounded album artwork (or subtle vinyl-style fallback tile when player gives no thumbnail)
+        // 3. Rounded album artwork (cached mask geometry & layer)
         var cardRect = new RoundedRectangle(new System.Drawing.RectangleF(left, top, artSize, artSize), radius, radius);
         if (_bitmap is not null && _bmpWidth > 0 && _bmpHeight > 0)
         {
-            using var roundedGeo = ctx.Canvas.Factory.CreateRoundedRectangleGeometry(cardRect);
-            using var layer = ctx.Canvas.CreateLayer();
+            if (_roundedGeo is null || Math.Abs(left - _cachedGeoX) > 0.5f || Math.Abs(top - _cachedGeoY) > 0.5f ||
+                Math.Abs(artSize - _cachedGeoSize) > 0.5f || Math.Abs(radius - _cachedGeoR) > 0.5f)
+            {
+                _roundedGeo?.Dispose();
+                _cachedGeoX = left; _cachedGeoY = top; _cachedGeoSize = artSize; _cachedGeoR = radius;
+                _roundedGeo = ctx.Canvas.Factory.CreateRoundedRectangleGeometry(cardRect);
+            }
+            _clipLayer ??= ctx.Canvas.CreateLayer();
             ctx.Canvas.PushLayer(new LayerParameters1
             {
                 ContentBounds = new Rect(left - 2f, top - 2f, artSize + 4f, artSize + 4f),
-                GeometricMask = roundedGeo,
+                GeometricMask = _roundedGeo,
                 Opacity = _fadeAlpha
-            }, layer);
+            }, _clipLayer);
 
-            // Center-crop cover art to square
             float srcSide = Math.Min(_bmpWidth, _bmpHeight);
             float sx = (_bmpWidth - srcSide) * 0.5f;
             float sy = (_bmpHeight - srcSide) * 0.5f;
@@ -160,74 +174,85 @@ public sealed class AlbumArtRenderer : IDisposable
                 1f,
                 Vortice.Direct2D1.BitmapInterpolationMode.Linear,
                 new Rect(sx, sy, srcSide, srcSide));
-
             ctx.Canvas.PopLayer();
         }
         else
         {
-            using var fallbackBrush = ctx.Canvas.CreateSolidColorBrush(
-                new Color4(c0.R / 255f * 0.25f, c0.G / 255f * 0.25f, c0.B / 255f * 0.25f, 0.85f * _fadeAlpha));
-            ctx.Canvas.FillRoundedRectangle(cardRect, fallbackBrush);
-            DrawFallbackGlyph(in ctx, cx, top + artSize * 0.5f, artSize * 0.36f, c0, _fadeAlpha);
+            _fallbackBrush!.Color = new Color4(frame.Color0.R / 255f * 0.25f, frame.Color0.G / 255f * 0.25f, frame.Color0.B / 255f * 0.25f, 0.85f * _fadeAlpha);
+            ctx.Canvas.FillRoundedRectangle(cardRect, _fallbackBrush);
         }
 
-        // 4. Delicate translucent rim border
-        using (var rimBrush = ctx.Canvas.CreateSolidColorBrush(new Color4(1f, 1f, 1f, 0.22f * _fadeAlpha)))
-        {
-            ctx.Canvas.DrawRoundedRectangle(cardRect, rimBrush, 1.5f);
-        }
+        // 4. Crisp translucent rim border
+        _rimBrush!.Color = new Color4(1f, 1f, 1f, 0.22f * _fadeAlpha);
+        ctx.Canvas.DrawRoundedRectangle(cardRect, _rimBrush, 1.5f);
 
-        // 5. Crisp Track Title & Artist beneath cover art
+        // 5. Cached Track Title & Artist beneath cover art
         float textTop = top + artSize + 20f;
         float maxTextW = Math.Clamp(frame.ViewportWidth * 0.56f, 280f, 760f);
 
         if (!string.IsNullOrWhiteSpace(title) && ctx.Fonts is not null)
         {
             float titleSize = Math.Clamp(22f * Math.Clamp(frame.LyricSizeScale, 0.8f, 1.3f), 19f, 32f);
-            string family = ctx.Fonts.PickFamilyForText(title, isDisplay: true);
-            using var titleFormat = ctx.Fonts.CreateFormat(
-                family,
-                titleSize,
-                FontWeight.Bold,
-                TextAlignment.Center,
-                ParagraphAlignment.Near,
-                WordWrapping.NoWrap);
-            using var trim = ctx.DWrite.CreateEllipsisTrimmingSign(titleFormat);
-            titleFormat.SetTrimming(new Trimming { Granularity = TrimmingGranularity.Character }, trim);
+            if (_titleLayout is null || !string.Equals(title, _cachedTitle, StringComparison.Ordinal) ||
+                Math.Abs(titleSize - _cachedTitleSize) > 0.5f || Math.Abs(maxTextW - _cachedTextW) > 4f)
+            {
+                _titleLayout?.Dispose(); _titleFmt?.Dispose();
+                _cachedTitle = title; _cachedTitleSize = titleSize; _cachedTextW = maxTextW;
+                string fam = ctx.Fonts.PickFamilyForText(title, isDisplay: true);
+                _titleFmt = ctx.Fonts.CreateFormat(fam, titleSize, FontWeight.Bold, TextAlignment.Center, ParagraphAlignment.Near, WordWrapping.NoWrap);
+                using var trim = ctx.DWrite.CreateEllipsisTrimmingSign(_titleFmt);
+                _titleFmt.SetTrimming(new Trimming { Granularity = TrimmingGranularity.Character }, trim);
+                _titleLayout = ctx.DWrite.CreateTextLayout(title, _titleFmt, maxTextW, titleSize * 1.45f);
+            }
 
-            using var shadowBrush = ctx.Canvas.CreateSolidColorBrush(new Color4(0f, 0f, 0f, 0.65f * _fadeAlpha));
-            using var titleBrush = ctx.Canvas.CreateSolidColorBrush(new Color4(0.97f, 0.96f, 0.99f, 0.96f * _fadeAlpha));
-            ctx.Canvas.DrawText(title, titleFormat, new Rect(cx - maxTextW * 0.5f, textTop + 1.5f, maxTextW, titleSize * 1.45f), shadowBrush);
-            ctx.Canvas.DrawText(title, titleFormat, new Rect(cx - maxTextW * 0.5f, textTop, maxTextW, titleSize * 1.45f), titleBrush);
+            _shadowBrush.Color = new Color4(0f, 0f, 0f, 0.65f * _fadeAlpha);
+            _titleBrush!.Color = new Color4(0.97f, 0.96f, 0.99f, 0.96f * _fadeAlpha);
+            ctx.Canvas.DrawTextLayout(new Vector2(cx - maxTextW * 0.5f, textTop + 1.5f), _titleLayout, _shadowBrush, DrawTextOptions.None);
+            ctx.Canvas.DrawTextLayout(new Vector2(cx - maxTextW * 0.5f, textTop), _titleLayout, _titleBrush, DrawTextOptions.None);
             textTop += titleSize * 1.35f;
         }
 
         if (!string.IsNullOrWhiteSpace(artist) && ctx.Fonts is not null)
         {
             float artistSize = Math.Clamp(14.5f * Math.Clamp(frame.LyricSizeScale, 0.85f, 1.25f), 13f, 20f);
-            string family = ctx.Fonts.PickFamilyForText(artist, isDisplay: false);
-            using var artistFormat = ctx.Fonts.CreateFormat(
-                family,
-                artistSize,
-                FontWeight.Medium,
-                TextAlignment.Center,
-                ParagraphAlignment.Near,
-                WordWrapping.NoWrap);
-            using var trim = ctx.DWrite.CreateEllipsisTrimmingSign(artistFormat);
-            artistFormat.SetTrimming(new Trimming { Granularity = TrimmingGranularity.Character }, trim);
+            if (_artistLayout is null || !string.Equals(artist, _cachedArtist, StringComparison.Ordinal) ||
+                Math.Abs(artistSize - _cachedArtistSize) > 0.5f)
+            {
+                _artistLayout?.Dispose(); _artistFmt?.Dispose();
+                _cachedArtist = artist; _cachedArtistSize = artistSize;
+                string fam = ctx.Fonts.PickFamilyForText(artist, isDisplay: false);
+                _artistFmt = ctx.Fonts.CreateFormat(fam, artistSize, FontWeight.Medium, TextAlignment.Center, ParagraphAlignment.Near, WordWrapping.NoWrap);
+                using var trim = ctx.DWrite.CreateEllipsisTrimmingSign(_artistFmt);
+                _artistFmt.SetTrimming(new Trimming { Granularity = TrimmingGranularity.Character }, trim);
+                _artistLayout = ctx.DWrite.CreateTextLayout(artist, _artistFmt, maxTextW, artistSize * 1.5f);
+            }
 
-            using var artistBrush = ctx.Canvas.CreateSolidColorBrush(new Color4(0.84f, 0.82f, 0.88f, 0.72f * _fadeAlpha));
-            ctx.Canvas.DrawText(artist, artistFormat, new Rect(cx - maxTextW * 0.5f, textTop, maxTextW, artistSize * 1.5f), artistBrush);
+            _artistBrush!.Color = new Color4(0.84f, 0.82f, 0.88f, 0.72f * _fadeAlpha);
+            ctx.Canvas.DrawTextLayout(new Vector2(cx - maxTextW * 0.5f, textTop), _artistLayout, _artistBrush, DrawTextOptions.None);
         }
     }
 
-    private static void DrawFallbackGlyph(in D2DRenderContext ctx, float cx, float cy, float size, RgbColor c0, float alpha)
+    private void EnsureBrushes(ID2D1DeviceContext canvas, RgbColor c0, RgbColor c1)
     {
-        using var fmt = ctx.DWrite.CreateTextFormat("Segoe UI Symbol", FontWeight.Normal, FontStyle.Normal, size);
-        fmt.TextAlignment = TextAlignment.Center;
-        fmt.ParagraphAlignment = ParagraphAlignment.Center;
-        using var brush = ctx.Canvas.CreateSolidColorBrush(new Color4(c0.R / 255f, c0.G / 255f, c0.B / 255f, 0.9f * alpha));
-        ctx.Canvas.DrawText("\u266B", fmt, new Rect(cx - size, cy - size, size * 2f, size * 2f), brush);
+        _shadowBrush ??= canvas.CreateSolidColorBrush(new Color4(0, 0, 0, 0.5f));
+        _rimBrush ??= canvas.CreateSolidColorBrush(new Color4(1, 1, 1, 0.22f));
+        _titleBrush ??= canvas.CreateSolidColorBrush(new Color4(0.97f, 0.96f, 0.99f, 0.96f));
+        _artistBrush ??= canvas.CreateSolidColorBrush(new Color4(0.84f, 0.82f, 0.88f, 0.72f));
+        _fallbackBrush ??= canvas.CreateSolidColorBrush(new Color4(0.15f, 0.12f, 0.2f, 0.85f));
+
+        if (_haloBrush is null || c0 != _haloC0 || c1 != _haloC1)
+        {
+            _haloBrush?.Dispose(); _haloStops?.Dispose();
+            _haloC0 = c0; _haloC1 = c1;
+            GradientStop[] stops =
+            [
+                new(0.0f, new Color4(c0.R / 255f, c0.G / 255f, c0.B / 255f, 0.44f)),
+                new(0.55f, new Color4(c1.R / 255f, c1.G / 255f, c1.B / 255f, 0.18f)),
+                new(1.0f, new Color4(0f, 0f, 0f, 0f))
+            ];
+            _haloStops = canvas.CreateGradientStopCollection(stops, Gamma.Linear, ExtendMode.Clamp);
+            _haloBrush = canvas.CreateRadialGradientBrush(new RadialGradientBrushProperties(Vector2.Zero, Vector2.Zero, 100f, 100f), _haloStops);
+        }
     }
 
     private static (byte[] Pixels, int Width, int Height)? DecodeToBgra(byte[] encoded)
@@ -235,27 +260,21 @@ public sealed class AlbumArtRenderer : IDisposable
         using var stream = new InMemoryRandomAccessStream();
         stream.WriteAsync(encoded.AsBuffer()).AsTask().GetAwaiter().GetResult();
         stream.Seek(0);
-
         var decoder = BitmapDecoder.CreateAsync(stream).AsTask().GetAwaiter().GetResult();
-        var transform = new BitmapTransform
-        {
-            InterpolationMode = Windows.Graphics.Imaging.BitmapInterpolationMode.Linear
-        };
+        var transform = new BitmapTransform { InterpolationMode = Windows.Graphics.Imaging.BitmapInterpolationMode.Linear };
         var pixelData = decoder.GetPixelDataAsync(
-            BitmapPixelFormat.Bgra8,
-            BitmapAlphaMode.Premultiplied,
-            transform,
-            ExifOrientationMode.RespectExifOrientation,
-            ColorManagementMode.DoNotColorManage).AsTask().GetAwaiter().GetResult();
-
-        byte[] bytes = pixelData.DetachPixelData();
-        return (bytes, (int)decoder.OrientedPixelWidth, (int)decoder.OrientedPixelHeight);
+            BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, transform,
+            ExifOrientationMode.RespectExifOrientation, ColorManagementMode.DoNotColorManage).AsTask().GetAwaiter().GetResult();
+        return (pixelData.DetachPixelData(), (int)decoder.OrientedPixelWidth, (int)decoder.OrientedPixelHeight);
     }
 
     public void Dispose()
     {
-        _bitmap?.Dispose();
-        _bitmap = null;
-        _lastBytesRef = null;
+        _bitmap?.Dispose(); _bitmap = null; _lastBytesRef = null;
+        _roundedGeo?.Dispose(); _clipLayer?.Dispose();
+        _titleLayout?.Dispose(); _titleFmt?.Dispose();
+        _artistLayout?.Dispose(); _artistFmt?.Dispose();
+        _shadowBrush?.Dispose(); _rimBrush?.Dispose(); _titleBrush?.Dispose(); _artistBrush?.Dispose(); _fallbackBrush?.Dispose();
+        _haloBrush?.Dispose(); _haloStops?.Dispose();
     }
 }

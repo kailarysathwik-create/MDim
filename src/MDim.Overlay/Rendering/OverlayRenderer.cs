@@ -85,6 +85,8 @@ public sealed class OverlayRenderer : IDisposable
     private double _lastDesktopCheckTime = -10.0;
     private bool _isDesktopVisible = true;
     private float _lyricVisibility = 1f;
+    private Vortice.Direct2D1.ID2D1GradientStopCollection? _focusDimStops;
+    private Vortice.Direct2D1.ID2D1RadialGradientBrush? _focusDimBrush;
     private float _focusDimAlpha;
     private int _lastTrackGeneration = -1;
     private Thread? _renderThread;
@@ -466,6 +468,10 @@ public sealed class OverlayRenderer : IDisposable
             }
         }
 
+        _focusDimBrush?.Dispose();
+        _focusDimBrush = null;
+        _focusDimStops?.Dispose();
+        _focusDimStops = null;
         _albumArtRenderer.Dispose();
         _fisheye?.Dispose();
         _fisheye = null;
@@ -481,7 +487,7 @@ public sealed class OverlayRenderer : IDisposable
         _host = null;
     }
 
-    private static void DrawFocusDim(
+    private void DrawFocusDim(
         Vortice.Direct2D1.ID2D1DeviceContext canvas,
         float w,
         float h,
@@ -491,17 +497,24 @@ public sealed class OverlayRenderer : IDisposable
     {
         float rx = Math.Max(w * 0.62f, 380f);
         float ry = Math.Max(h * 0.44f, 240f);
-        Vortice.Direct2D1.GradientStop[] stops =
-        [
-            new(0.00f, new Vortice.Mathematics.Color4(0f, 0f, 0f, Math.Clamp(alpha * 1.15f, 0f, 0.90f))),
-            new(0.45f, new Vortice.Mathematics.Color4(0f, 0f, 0f, Math.Clamp(alpha * 0.85f, 0f, 0.80f))),
-            new(1.00f, new Vortice.Mathematics.Color4(0f, 0f, 0f, Math.Clamp(alpha * 0.35f, 0f, 0.60f)))
-        ];
-        using var stopCol = canvas.CreateGradientStopCollection(stops, Vortice.Direct2D1.Gamma.Linear, Vortice.Direct2D1.ExtendMode.Clamp);
-        using var brush = canvas.CreateRadialGradientBrush(
-            new Vortice.Direct2D1.RadialGradientBrushProperties(new System.Numerics.Vector2(cx, cy), System.Numerics.Vector2.Zero, rx, ry),
-            stopCol);
-        canvas.FillRectangle(new Vortice.Mathematics.Rect(0f, 0f, w, h), brush);
+        if (_focusDimBrush is null)
+        {
+            Vortice.Direct2D1.GradientStop[] stops =
+            [
+                new(0.00f, new Vortice.Mathematics.Color4(0f, 0f, 0f, 0.90f)),
+                new(0.45f, new Vortice.Mathematics.Color4(0f, 0f, 0f, 0.68f)),
+                new(1.00f, new Vortice.Mathematics.Color4(0f, 0f, 0f, 0.28f))
+            ];
+            _focusDimStops = canvas.CreateGradientStopCollection(stops, Vortice.Direct2D1.Gamma.Linear, Vortice.Direct2D1.ExtendMode.Clamp);
+            _focusDimBrush = canvas.CreateRadialGradientBrush(
+                new Vortice.Direct2D1.RadialGradientBrushProperties(new System.Numerics.Vector2(cx, cy), System.Numerics.Vector2.Zero, rx, ry),
+                _focusDimStops);
+        }
+        _focusDimBrush.Center = new System.Numerics.Vector2(cx, cy);
+        _focusDimBrush.RadiusX = rx;
+        _focusDimBrush.RadiusY = ry;
+        _focusDimBrush.Opacity = Math.Clamp(alpha, 0f, 0.92f);
+        canvas.FillRectangle(new Vortice.Mathematics.Rect(0f, 0f, w, h), _focusDimBrush);
     }
 
     public void Dispose()

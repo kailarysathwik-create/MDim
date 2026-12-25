@@ -2,15 +2,18 @@ using System.Numerics;
 using MDim.Core.Palette;
 using MDim.Core.Styles;
 using MDim.Overlay.Rendering;
+using Vortice.DCommon;
 using Vortice.Direct2D1;
+using Vortice.DXGI;
 using Vortice.Mathematics;
+using AlphaMode = Vortice.DCommon.AlphaMode;
 
 namespace MDim.Overlay.Styles.Light;
 
 /// <summary>
-/// Zero-allocation orbiting 3-colour edge glow.
-/// Caches 4 reusable alpha-fade brushes + 4 corner/edge gradient brushes (rebuilt only on resize or depth/colour change),
-/// giving buttery 60 fps edge lighting at &lt; 0.3 ms GPU time per frame.
+/// Ultra-fast orbiting 3-colour edge glow.
+/// Pre-renders 4 tiny alpha-faded RGBA edge strip bitmaps (only refreshed ~10 Hz or on palette change)
+/// and draws them with plain hardware textured quads — zero PushLayer/PopLayer passes, zero per-frame allocations.
 /// </summary>
 public sealed class FlowLightStyle : ID2DLightStyle, IDisposable
 {
@@ -19,19 +22,41 @@ public sealed class FlowLightStyle : ID2DLightStyle, IDisposable
     public string Description => "Three-colour glow orbiting around the screen edges, pulsing with bass.";
     public bool IsAnimated => true;
 
+    private const int StripLen = 192;
+    private const int StripThick = 48;
+
     private float _phase;
     private float _beatFlash;
-
-    private float _cachedW;
-    private float _cachedH;
     private float _cachedPhase = -1f;
     private RgbColor _c0, _c1, _c2;
-    private ID2D1GradientStopCollection? _alphaStopCol;
-    private ID2D1LinearGradientBrush? _maskTop, _maskRight, _maskBottom, _maskLeft;
-    private ID2D1LinearGradientBrush? _colTop, _colRight, _colBottom, _colLeft;
-    private float _lastDepth = -1f;
-    private readonly GradientStop[] _colorStops = new GradientStop[5];
     private bool _disposed;
+
+    private ID2D1Bitmap1? _texTop;
+    private ID2D1Bitmap1? _texRight;
+    private ID2D1Bitmap1? _texBottom;
+    private ID2D1Bitmap1? _texLeft;
+
+    private readonly byte[] _bufTop = new byte[StripLen * StripThick * 4];
+    private readonly byte[] _bufRight = new byte[StripThick * StripLen * 4];
+    private readonly byte[] _bufBottom = new byte[StripLen * StripThick * 4];
+    private readonly byte[] _bufLeft = new byte[StripThick * StripLen * 4];
+    private static readonly float[] AlphaLut = BuildAlphaLut();
+
+    private static float[] BuildAlphaLut()
+    {
+        var lut = new float[StripThick];
+        for (int i = 0; i < StripThick; i++)
+        {
+            float t = i / (float)(StripThick - 1);
+            // Smooth exponential falloff matching the original 4-stop alpha mask (1.0 -> 0.46 -> 0.14 -> 0.0)
+            lut[i] = t <= 0.30f
+                ? 1.0f - (t / 0.30f) * 0.54f
+                : t <= 0.68f
+                    ? 0.46f - ((t - 0.30f) / 0.38f) * 0.32f
+                    : MathF.Max(0f, 0.14f * (1f - (t - 0.68f) / 0.32f));
+        }
+        return lut;
+    }
 
     public void Render(in D2DRenderContext ctx)
     {
@@ -60,14 +85,11 @@ public sealed class FlowLightStyle : ID2DLightStyle, IDisposable
         float bloomSpread = frame.NightModeActive ? 2.65f : 1.9f;
         float maxDepth = frame.NightModeActive ? 280f : 160f;
         float baseDepth = Math.Clamp(frame.Thickness, 6f, maxDepth) * (0.85f + bass * 0.55f + _beatFlash * 0.25f);
-
-        // Slow subtle edge shift in Night Mode to protect OLED/LCD panels.
         float shift = frame.NightModeActive ? MathF.Sin((float)(frame.ElapsedSeconds * 0.06)) * 0.03f : 0f;
 
-        EnsureAlphaMasks(canvas, w, h, baseDepth);
-        EnsureColorBrushes(canvas, w, h, frame.Color0, frame.Color1, frame.Color2, (_phase + shift + 1f) % 1f);
+        EnsureTextures(canvas, frame.Color0, frame.Color1, frame.Color2, (_phase + shift + 1f) % 1f);
 
-        // 3 smooth layered passes with wider bloom in Night Mode.
+        // 3 smooth layered passes using zero-cost hardware bitmap quads (NO PushLayer!)
         DrawEdgePass(canvas, w, h, baseDepth * bloomSpread, Math.Clamp((frame.NightModeActive ? 0.42f : 0.32f) * power * audioBoost, 0f, 1f));
         DrawEdgePass(canvas, w, h, baseDepth * (frame.NightModeActive ? 1.25f : 1.0f), Math.Clamp(0.58f * power * audioBoost, 0f, 1f));
         DrawEdgePass(canvas, w, h, Math.Max(4f, baseDepth * 0.28f), Math.Clamp(0.86f * power * (0.8f + bass * 0.35f), 0f, 1f));
@@ -76,132 +98,100 @@ public sealed class FlowLightStyle : ID2DLightStyle, IDisposable
     private void DrawEdgePass(ID2D1DeviceContext canvas, float w, float h, float depth, float alpha)
     {
         depth = Math.Min(depth, Math.Min(w, h) * 0.44f);
-        if (depth <= 0.5f || alpha <= 0.005f)
+        if (depth <= 0.5f || alpha <= 0.005f || _texTop is null)
             return;
 
-        _maskTop!.StartPoint = Vector2.Zero;
-        _maskTop.EndPoint = new Vector2(0, depth);
-        DrawSide(canvas, new Rect(0, 0, w, depth), _colTop!, _maskTop, alpha);
-
-        _maskRight!.StartPoint = new Vector2(w, 0);
-        _maskRight.EndPoint = new Vector2(w - depth, 0);
-        DrawSide(canvas, new Rect(w - depth, 0, depth, h), _colRight!, _maskRight, alpha);
-
-        _maskBottom!.StartPoint = new Vector2(0, h);
-        _maskBottom.EndPoint = new Vector2(0, h - depth);
-        DrawSide(canvas, new Rect(0, h - depth, w, depth), _colBottom!, _maskBottom, alpha);
-
-        _maskLeft!.StartPoint = Vector2.Zero;
-        _maskLeft.EndPoint = new Vector2(depth, 0);
-        DrawSide(canvas, new Rect(0, 0, depth, h), _colLeft!, _maskLeft, alpha);
+        canvas.DrawBitmap(_texTop, new Rect(0, 0, w, depth), alpha, BitmapInterpolationMode.Linear, new Rect(0, 0, StripLen, StripThick));
+        canvas.DrawBitmap(_texRight!, new Rect(w - depth, 0, depth, h), alpha, BitmapInterpolationMode.Linear, new Rect(0, 0, StripThick, StripLen));
+        canvas.DrawBitmap(_texBottom!, new Rect(0, h - depth, w, depth), alpha, BitmapInterpolationMode.Linear, new Rect(0, 0, StripLen, StripThick));
+        canvas.DrawBitmap(_texLeft!, new Rect(0, 0, depth, h), alpha, BitmapInterpolationMode.Linear, new Rect(0, 0, StripThick, StripLen));
     }
 
-    private static void DrawSide(
-        ID2D1DeviceContext canvas,
-        Rect rect,
-        ID2D1LinearGradientBrush colorBrush,
-        ID2D1LinearGradientBrush maskBrush,
-        float alpha)
+    private void EnsureTextures(ID2D1DeviceContext canvas, RgbColor c0, RgbColor c1, RgbColor c2, float phase)
     {
-        var layerParams = new LayerParameters1
-        {
-            ContentBounds = rect,
-            MaskTransform = Matrix3x2.Identity,
-            Opacity = alpha,
-            OpacityBrush = maskBrush,
-            LayerOptions = LayerOptions1.None
-        };
-
-        canvas.PushLayer(layerParams, null!);
-        canvas.FillRectangle(rect, colorBrush);
-        canvas.PopLayer();
-    }
-
-    private void EnsureAlphaMasks(ID2D1DeviceContext canvas, float w, float h, float depth)
-    {
-        if (_alphaStopCol is not null && Math.Abs(w - _cachedW) < 1f && Math.Abs(h - _cachedH) < 1f)
+        if (_texTop is not null && c0 == _c0 && c1 == _c1 && c2 == _c2 && Math.Abs(phase - _cachedPhase) < 0.012f)
             return;
-
-        _cachedW = w;
-        _cachedH = h;
-        _lastDepth = depth;
-        _cachedPhase = -1f;
-
-        _alphaStopCol?.Dispose();
-        _maskTop?.Dispose();
-        _maskRight?.Dispose();
-        _maskBottom?.Dispose();
-        _maskLeft?.Dispose();
-
-        GradientStop[] alphaStops =
-        [
-            new(0.00f, new Color4(1f, 1f, 1f, 1.00f)),
-            new(0.30f, new Color4(1f, 1f, 1f, 0.46f)),
-            new(0.68f, new Color4(1f, 1f, 1f, 0.14f)),
-            new(1.00f, new Color4(1f, 1f, 1f, 0.00f))
-        ];
-
-        _alphaStopCol = canvas.CreateGradientStopCollection(alphaStops, Gamma.Linear, ExtendMode.Clamp);
-        _maskTop = canvas.CreateLinearGradientBrush(new LinearGradientBrushProperties(Vector2.Zero, new Vector2(0, depth)), _alphaStopCol);
-        _maskRight = canvas.CreateLinearGradientBrush(new LinearGradientBrushProperties(new Vector2(w, 0), new Vector2(w - depth, 0)), _alphaStopCol);
-        _maskBottom = canvas.CreateLinearGradientBrush(new LinearGradientBrushProperties(new Vector2(0, h), new Vector2(0, h - depth)), _alphaStopCol);
-        _maskLeft = canvas.CreateLinearGradientBrush(new LinearGradientBrushProperties(Vector2.Zero, new Vector2(depth, 0)), _alphaStopCol);
-    }
-
-    private void EnsureColorBrushes(ID2D1DeviceContext canvas, float w, float h, RgbColor c0, RgbColor c1, RgbColor c2, float phase)
-    {
-        // Only rebuild colour gradient brushes when phase moves noticeably (~1.5% = ~10 Hz) or palette changes!
-        if (_colTop is not null &&
-            c0 == _c0 && c1 == _c1 && c2 == _c2 &&
-            Math.Abs(phase - _cachedPhase) < 0.012f)
-        {
-            return;
-        }
 
         _c0 = c0; _c1 = c1; _c2 = c2;
         _cachedPhase = phase;
 
-        _colTop?.Dispose();
-        _colRight?.Dispose();
-        _colBottom?.Dispose();
-        _colLeft?.Dispose();
+        // Top: (0,0) -> (w,0), t in [0.00..0.25], alpha fades top->bottom
+        FillHorizontal(_bufTop, 0.00f, 0.25f, phase, c0, c1, c2, flipVertical: false);
+        // Bottom: (0,h) -> (w,h), t in [0.75..0.50], alpha fades bottom->top
+        FillHorizontal(_bufBottom, 0.75f, 0.50f, phase, c0, c1, c2, flipVertical: true);
+        // Right: (w,0) -> (w,h), t in [0.25..0.50], alpha fades right->left
+        FillVertical(_bufRight, 0.25f, 0.50f, phase, c0, c1, c2, flipHorizontal: true);
+        // Left: (0,0) -> (0,h), t in [1.00..0.75], alpha fades left->right
+        FillVertical(_bufLeft, 1.00f, 0.75f, phase, c0, c1, c2, flipHorizontal: false);
 
-        _colTop = BuildEdgeBrush(canvas, new(0, 0), new(w, 0), 0.00f, 0.25f, phase, c0, c1, c2);
-        _colRight = BuildEdgeBrush(canvas, new(w, 0), new(w, h), 0.25f, 0.50f, phase, c0, c1, c2);
-        _colBottom = BuildEdgeBrush(canvas, new(w, h), new(0, h), 0.50f, 0.75f, phase, c0, c1, c2);
-        _colLeft = BuildEdgeBrush(canvas, new(0, h), new(0, 0), 0.75f, 1.00f, phase, c0, c1, c2);
+        UploadOrCreate(canvas, ref _texTop, _bufTop, StripLen, StripThick);
+        UploadOrCreate(canvas, ref _texBottom, _bufBottom, StripLen, StripThick);
+        UploadOrCreate(canvas, ref _texRight, _bufRight, StripThick, StripLen);
+        UploadOrCreate(canvas, ref _texLeft, _bufLeft, StripThick, StripLen);
     }
 
-    private ID2D1LinearGradientBrush BuildEdgeBrush(
-        ID2D1DeviceContext canvas,
-        Vector2 start,
-        Vector2 end,
-        float t0,
-        float t1,
-        float phase,
-        RgbColor c0,
-        RgbColor c1,
-        RgbColor c2)
+    private static void FillHorizontal(byte[] buf, float tStart, float tEnd, float phase, RgbColor c0, RgbColor c1, RgbColor c2, bool flipVertical)
     {
-        for (int i = 0; i < 5; i++)
+        for (int x = 0; x < StripLen; x++)
         {
-            float frac = i / 4f;
-            var col = SampleTriplet(c0, c1, c2, t0 + (t1 - t0) * frac + phase);
-            _colorStops[i] = new(frac, new Color4(col.Rf, col.Gf, col.Bf, 1f));
+            var col = SampleTriplet(c0, c1, c2, tStart + (tEnd - tStart) * (x / (float)(StripLen - 1)) + phase);
+            for (int y = 0; y < StripThick; y++)
+            {
+                float a = AlphaLut[flipVertical ? (StripThick - 1 - y) : y];
+                int idx = (y * StripLen + x) * 4;
+                buf[idx + 0] = (byte)(col.B * a);
+                buf[idx + 1] = (byte)(col.G * a);
+                buf[idx + 2] = (byte)(col.R * a);
+                buf[idx + 3] = (byte)(255f * a);
+            }
         }
+    }
 
-        using var stopCol = canvas.CreateGradientStopCollection(_colorStops, Gamma.Linear, ExtendMode.Clamp);
-        return canvas.CreateLinearGradientBrush(new LinearGradientBrushProperties(start, end), stopCol);
+    private static void FillVertical(byte[] buf, float tStart, float tEnd, float phase, RgbColor c0, RgbColor c1, RgbColor c2, bool flipHorizontal)
+    {
+        for (int y = 0; y < StripLen; y++)
+        {
+            var col = SampleTriplet(c0, c1, c2, tStart + (tEnd - tStart) * (y / (float)(StripLen - 1)) + phase);
+            for (int x = 0; x < StripThick; x++)
+            {
+                float a = AlphaLut[flipHorizontal ? (StripThick - 1 - x) : x];
+                int idx = (y * StripThick + x) * 4;
+                buf[idx + 0] = (byte)(col.B * a);
+                buf[idx + 1] = (byte)(col.G * a);
+                buf[idx + 2] = (byte)(col.R * a);
+                buf[idx + 3] = (byte)(255f * a);
+            }
+        }
+    }
+
+    private static void UploadOrCreate(ID2D1DeviceContext canvas, ref ID2D1Bitmap1? bmp, byte[] data, int w, int h)
+    {
+        uint pitch = (uint)(w * 4);
+        unsafe
+        {
+            fixed (byte* ptr = data)
+            {
+                if (bmp is null)
+                {
+                    var props = new BitmapProperties1(
+                        new PixelFormat(Format.B8G8R8A8_UNorm, AlphaMode.Premultiplied),
+                        96f, 96f, BitmapOptions.None);
+                    bmp = canvas.CreateBitmap(new SizeI(w, h), (IntPtr)ptr, pitch, props);
+                }
+                else
+                {
+                    bmp.CopyFromMemory((IntPtr)ptr, pitch);
+                }
+            }
+        }
     }
 
     internal static RgbColor SampleTriplet(RgbColor c0, RgbColor c1, RgbColor c2, float t)
     {
         t -= MathF.Floor(t);
         float scaled = t * 3f;
-        if (scaled < 1f)
-            return RgbColor.Lerp(c0, c1, scaled);
-        if (scaled < 2f)
-            return RgbColor.Lerp(c1, c2, scaled - 1f);
+        if (scaled < 1f) return RgbColor.Lerp(c0, c1, scaled);
+        if (scaled < 2f) return RgbColor.Lerp(c1, c2, scaled - 1f);
         return RgbColor.Lerp(c2, c0, scaled - 2f);
     }
 
@@ -209,8 +199,9 @@ public sealed class FlowLightStyle : ID2DLightStyle, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        _alphaStopCol?.Dispose();
-        _maskTop?.Dispose(); _maskRight?.Dispose(); _maskBottom?.Dispose(); _maskLeft?.Dispose();
-        _colTop?.Dispose(); _colRight?.Dispose(); _colBottom?.Dispose(); _colLeft?.Dispose();
+        _texTop?.Dispose();
+        _texRight?.Dispose();
+        _texBottom?.Dispose();
+        _texLeft?.Dispose();
     }
 }

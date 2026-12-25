@@ -45,10 +45,19 @@ public sealed class SettingsStore
 
                     if (diskVersion < AppSettings.CurrentConfigVersion)
                     {
-                        if (Math.Abs(loaded.LyricVerticalPosition) < 0.01f)
-                            loaded.LyricVerticalPosition = -0.16f;
-                        if (Math.Abs(loaded.LyricSizeScale - 1.0f) < 0.01f)
-                            loaded.LyricSizeScale = 1.18f;
+                        if (diskVersion < 2)
+                        {
+                            if (Math.Abs(loaded.LyricVerticalPosition) < 0.01f)
+                                loaded.LyricVerticalPosition = -0.16f;
+                            if (Math.Abs(loaded.LyricSizeScale - 1.0f) < 0.01f)
+                                loaded.LyricSizeScale = 1.18f;
+                        }
+                        if (diskVersion < 3)
+                        {
+                            // Ensure all existing users see the new interactive UI tour once on upgrade.
+                            loaded.HasSeenTour = false;
+                            loaded.AlbumArtFallbackWhenUnsynced = true;
+                        }
                         loaded.ConfigVersion = AppSettings.CurrentConfigVersion;
                         Save(loaded);
                     }

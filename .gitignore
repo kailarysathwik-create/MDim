@@ -1,6 +1,7 @@
 # Build & IDE outputs
 [Bb]in/
 [Oo]bj/
+node_modules/
 [Ll]og/
 [Ll]ogs/
 .vs/

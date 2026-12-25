@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MDim — Musical Dimension</title>
+    <meta
+      name="description"
+      content="Native Windows screen-edge music lighting, live handwritten neon lyrics, ASCII rain, cel-shaded lyric objects, and Night Mode."
+    />
+    <meta name="theme-color" content="#05050a" />
+    <link rel="icon" type="image/png" href="/MDim-logo.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Sacramento&family=Sora:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <canvas id="edge-glow-canvas" aria-hidden="true"></canvas>
+    <canvas id="cursor-trail-canvas" aria-hidden="true"></canvas>
+
+    <!-- Minimal persistent HUD -->
+    <header class="hud">
+      <a class="hud-brand" id="hud-brand" href="#hero-track" aria-label="MDim home">
+        <img src="/MDim-logo.png" alt="MDim logo" width="30" height="30" />
+        <span>MDim</span>
+      </a>
+
+      <div class="hud-controls">
+        <button
+          id="demo-btn"
+          class="glass-pill"
+          type="button"
+          aria-pressed="false"
+          aria-label="Play original demo loop"
+        >
+          <span class="demo-dot" aria-hidden="true"></span>
+          <span id="demo-label">Play the demo</span>
+        </button>
+
+        <button
+          id="color-trigger"
+          class="glass-pill swatch-trigger"
+          type="button"
+          aria-label="Change theme glow colours"
+          title="Theme glow colours"
+        >
+          <span class="swatch-ring" aria-hidden="true"></span>
+        </button>
+
+        <div id="color-popover" class="color-popover" role="dialog" aria-label="Glow colour theme">
+          <div class="pop-label">Glow presets</div>
+          <div class="presets-row">
+            <button
+              class="preset-btn"
+              type="button"
+              data-a="#00e5ff"
+              data-b="#ff2bd6"
+              aria-label="Neon Night"
+              title="Neon Night"
+              style="background: linear-gradient(135deg, #00e5ff, #ff2bd6)"
+            ></button>
+            <button
+              class="preset-btn"
+              type="button"
+              data-a="#ffb800"
+              data-b="#ff3b5c"
+              aria-label="Solar Dusk"
+              title="Solar Dusk"
+              style="background: linear-gradient(135deg, #ffb800, #ff3b5c)"
+            ></button>
+            <button
+              class="preset-btn"
+              type="button"
+              data-a="#7cff6b"
+              data-b="#00d4ff"
+              aria-label="Acid Signal"
+              title="Acid Signal"
+              style="background: linear-gradient(135deg, #7cff6b, #00d4ff)"
+            ></button>
+            <button
+              class="preset-btn"
+              type="button"
+              data-a="#b983ff"
+              data-b="#ff6ec7"
+              aria-label="Velvet Mist"
+              title="Velvet Mist"
+              style="background: linear-gradient(135deg, #b983ff, #ff6ec7)"
+            ></button>
+          </div>
+          <div class="pop-label">Custom dual light</div>
+          <div class="pickers-row">
+            <label class="picker-field">
+              Primary
+              <input id="pick-a" type="color" value="#00e5ff" />
+            </label>
+            <label class="picker-field">
+              Secondary
+              <input id="pick-b" type="color" value="#ff2bd6" />
+            </label>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Intro overlay (< 2.35s, skippable, once per visit) -->
+    <div id="intro-overlay" role="presentation">
+      <div class="intro-core">
+        <div class="intro-bars" aria-hidden="true">
+          <span class="intro-bar"></span>
+          <span class="intro-bar"></span>
+          <span class="intro-bar"></span>
+          <span class="intro-bar"></span>
+          <span class="intro-bar"></span>
+          <span class="intro-bar"></span>
+          <span class="intro-bar"></span>
+          <span class="intro-bar"></span>
+          <span class="intro-bar"></span>
+        </div>
+        <div class="intro-logo" id="intro-logo">
+          <img src="/MDim-logo.png" alt="" width="96" height="96" />
+        </div>
+      </div>
+      <div class="intro-ring" id="intro-ring" aria-hidden="true"></div>
+      <button id="skip-intro" class="skip-btn" type="button">Skip intro</button>
+    </div>
+
+    <main>
+      <!-- Dimension 01: Hero -->
+      <section class="hero-track" id="hero-track" aria-label="MDim Hero">
+        <div class="hero-sticky">
+          <div class="hero-ambient" id="hero-ambient" aria-hidden="true"></div>
+
+          <div class="hero-content" id="hero-content">
+            <div class="hero-eyebrow" id="hero-eyebrow">MDim · Musical Dimension · Native Windows</div>
+
+            <div class="neon-script-wrap">
+              <h1 class="sr-only">every beat leaves a light in the dark</h1>
+              <svg
+                id="neon-script-svg"
+                class="neon-script-svg"
+                viewBox="0 0 1080 472"
+                role="img"
+                aria-label="every beat leaves a light in the dark"
+              >
+                <g class="neon-bloom" id="neon-layer-bloom" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="11"></g>
+                <g class="neon-mid" id="neon-layer-mid" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="5.5"></g>
+                <g class="neon-core" id="neon-layer-core" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6"></g>
+                <circle id="pen-tip" class="pen-tip" cx="0" cy="0" r="5.5"></circle>
+              </svg>
+            </div>
+
+            <p class="hero-sub" id="hero-sub">
+              Screen-edge music lighting, synced lyrics, ASCII rain, cel-shaded objects, and OLED-safe Night Mode — built natively for Windows 10/11.
+            </p>
+
+            <div class="hero-actions" id="hero-actions">
+              <button id="hero-demo-btn" class="primary-cta" type="button">
+                <span aria-hidden="true">♪</span>
+                <span id="hero-demo-label">Play the demo</span>
+              </button>
+              <a class="ghost-cta" href="https://github.com/kailarysathwik-create/MDim" target="_blank" rel="noopener noreferrer">
+                View on GitHub
+              </a>
+            </div>
+          </div>
+
+          <div class="scroll-cue" id="scroll-cue" aria-hidden="true">
+            <span>Scroll</span>
+            <span class="scroll-stem"></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Dimension 02–06 Portal (unlocked after Phase 1 review) -->
+      <section class="next-preview" id="next-preview" aria-label="Upcoming dimensions">
+        <div class="next-preview-inner">
+          <div class="hero-eyebrow">Phase 1 · Intro + Hero Preview</div>
+          <h2>Next dimensions arrive right after your OK</h2>
+          <p>
+            Dimension 02 (scroll-scrubbed lyrics), Dimension 03 (ASCII rain locking into a 3-tone cel word),
+            Dimension 04 (lazy-loaded Three.js fisheye object tunnel), Dimension 05 (Night Mode clock), and
+            Dimension 06 (Finish &amp; “Coming soon” release CTA).
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

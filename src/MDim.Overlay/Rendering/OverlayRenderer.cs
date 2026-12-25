@@ -21,8 +21,6 @@ public sealed class OverlayRenderState
     public bool LyricsOnDesktopOnly { get; set; } = true;
     public bool FocusDimEnabled { get; set; } = true;
     public float FocusDimIntensity { get; set; } = 0.40f;
-    public bool FisheyeEnabled { get; set; } = true;
-    public float FisheyeIntensity { get; set; } = 0.45f;
     public bool NightModeActive { get; set; } = false;
     public int TrackGeneration { get; set; }
     public bool ShowObjects { get; set; } = true;
@@ -130,6 +128,7 @@ public sealed class OverlayRenderer : IDisposable
         registry.Register(new AsciiTypeLyricStyle());
         registry.Register(new BubblesLyricStyle());
         registry.Register(new DropLyricStyle());
+        registry.Register(new FisheyeLyricStyle());
         return registry;
     }
 
@@ -344,8 +343,7 @@ public sealed class OverlayRenderer : IDisposable
                 LyricSizeScale: snap.LyricSizeScale,
                 MotionIntensity: snap.MotionIntensity,
                 SongTempoFactor: TextMotionHelper.EstimateTempoFactor(currentLine),
-                LyricOpacity: _lyricVisibility,
-                FisheyeIntensity: snap.FisheyeEnabled ? Math.Clamp(snap.FisheyeIntensity, 0f, 1f) : 0f);
+                LyricOpacity: _lyricVisibility);
 
             var frameSw = Stopwatch.StartNew();
             _host.BeginDraw();

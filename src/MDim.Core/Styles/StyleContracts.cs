@@ -70,8 +70,7 @@ public readonly record struct StyleFrameContext(
     float LyricSizeScale = 1f,
     MotionIntensity MotionIntensity = MotionIntensity.Calm,
     float SongTempoFactor = 1f,
-    float LyricOpacity = 1f,
-    float FisheyeIntensity = 0f);
+    float LyricOpacity = 1f);
 
 /// <summary>
 /// Registry for light and lyric style plugins so the renderer never switches on style names.

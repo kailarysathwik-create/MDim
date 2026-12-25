@@ -106,13 +106,12 @@ public sealed class BigLineLyricStyle : ID2DLyricStyle
             using var dim = ctx.Canvas.CreateSolidColorBrush(new Color4(1f, 1f, 1f, 0.28f * enterAlpha));
             ctx.Canvas.DrawTextLayout(drawOrigin, layout, dim, DrawTextOptions.None);
 
-            // Word-by-word palette fill + spring pop on active word + subtle fisheye lens curve
+            // Word-by-word palette fill + spring pop on active word
             var words = current.Words;
             if (words is { Count: > 0 } && frame.WordIndex >= 0)
             {
                 DrawWordFill(ctx.Canvas, layout, drawOrigin, displayText, words, frame.WordIndex, frame.WordProgress,
-                    frame.Color0, frame.Color1, enterAlpha, enterBlur, breathGlow, frame.SongPositionSeconds, frame.MotionIntensity,
-                    cx + driftX, cy + enterY + floatY + driftY, Math.Max(maxW * 0.56f, 280f), frame.FisheyeIntensity);
+                    frame.Color0, frame.Color1, enterAlpha, enterBlur, breathGlow, frame.SongPositionSeconds, frame.MotionIntensity);
             }
         }
         finally
@@ -135,11 +134,7 @@ public sealed class BigLineLyricStyle : ID2DLyricStyle
         float blurAmount,
         float breathGlow,
         double songTime,
-        MotionIntensity motion,
-        float fishCx,
-        float fishCy,
-        float fishR,
-        float fishK)
+        MotionIntensity motion)
     {
         var hitColor = RgbColor.Lerp(c0, RgbColor.White, 0.45f);
         using var sungBrush = canvas.CreateSolidColorBrush(new Color4(1f, 1f, 1f, 0.96f * alpha));
@@ -166,12 +161,9 @@ public sealed class BigLineLyricStyle : ID2DLyricStyle
             foreach (var r in regions)
             {
                 var center = new Vector2(r.Left + r.Width * 0.5f, r.Top + r.Height * 0.5f);
-                var (_, _, fishScale, fishTilt) = TextMotionHelper.ApplyFisheye(center.X, center.Y, fishCx, fishCy, fishR, fishK);
-                float totalScale = wScale * fishScale;
                 var saved = canvas.Transform;
-                if (Math.Abs(totalScale - 1f) > 0.001f || Math.Abs(fishTilt) > 0.001f)
-                    canvas.Transform = Matrix3x2.CreateRotation(fishTilt, center) *
-                                       Matrix3x2.CreateScale(totalScale, totalScale, center) * saved;
+                if (isActive && Math.Abs(wScale - 1f) > 0.001f)
+                    canvas.Transform = Matrix3x2.CreateScale(wScale, wScale, center) * saved;
 
                 try
                 {

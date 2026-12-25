@@ -259,8 +259,6 @@ public sealed class AppController : IDisposable
             s.LyricsOnDesktopOnly = Settings.LyricsOnDesktopOnly;
             s.FocusDimEnabled = Settings.FocusDimEnabled;
             s.FocusDimIntensity = Settings.FocusDimIntensity;
-            s.FisheyeEnabled = Settings.FisheyeEnabled;
-            s.FisheyeIntensity = Settings.FisheyeIntensity;
             s.NightModeActive = _isNightMode;
             s.TrackGeneration = _trackGeneration;
             s.ShowObjects = Settings.ShowObjects;

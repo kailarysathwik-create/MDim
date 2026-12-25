@@ -88,33 +88,21 @@ public sealed class DropLyricStyle : ID2DLyricStyle
             bool isActive = i == frame.WordIndex;
             var baseCol = isActive ? RgbColor.Lerp(frame.Color0, RgbColor.White, 0.45f) : RgbColor.White;
             var region = regions[0];
-            var rawRect = new Rect(region.Left - 8f, region.Top + dropY - 4f, region.Width + 16f, region.Height + 12f);
-            var (fx, fy, fs, ft) = TextMotionHelper.ApplyFisheye(rawRect.X + rawRect.Width * 0.5f, rawRect.Y + rawRect.Height * 0.5f, cx, baseY, Math.Max(maxW * 0.56f, 280f), frame.FisheyeIntensity);
-            var wordRect = new Rect(fx - rawRect.Width * 0.5f, fy - rawRect.Height * 0.5f, rawRect.Width, rawRect.Height);
+            var wordRect = new Rect(region.Left - 8f, region.Top + dropY - 4f, region.Width + 16f, region.Height + 12f);
 
             using var shadow = ctx.Canvas.CreateSolidColorBrush(new Color4(0f, 0f, 0f, 0.58f * alpha));
             using var brush = ctx.Canvas.CreateSolidColorBrush(new Color4(baseCol.Rf, baseCol.Gf, baseCol.Bf, alpha));
 
-            var savedT = ctx.Canvas.Transform;
-            if (Math.Abs(fs - 1f) > 0.001f || Math.Abs(ft) > 0.001f)
-                ctx.Canvas.Transform = Matrix3x2.CreateRotation(ft, new Vector2(fx, fy)) * Matrix3x2.CreateScale(fs, fs, new Vector2(fx, fy)) * savedT;
-            try
+            if (isActive && sinceStart < 0.25)
             {
-                if (isActive && sinceStart < 0.25)
-                {
-                    float haloA = (float)(1.0 - sinceStart / 0.25) * 0.35f * alpha;
-                    using var halo = ctx.Canvas.CreateSolidColorBrush(new Color4(frame.Color0.Rf, frame.Color0.Gf, frame.Color0.Bf, haloA));
-                    ctx.Canvas.DrawText(trimmed, activeFormat, new Rect(wordRect.X - 2f, wordRect.Y, wordRect.Width, wordRect.Height), halo);
-                    ctx.Canvas.DrawText(trimmed, activeFormat, new Rect(wordRect.X + 2f, wordRect.Y, wordRect.Width, wordRect.Height), halo);
-                }
+                float haloA = (float)(1.0 - sinceStart / 0.25) * 0.35f * alpha;
+                using var halo = ctx.Canvas.CreateSolidColorBrush(new Color4(frame.Color0.Rf, frame.Color0.Gf, frame.Color0.Bf, haloA));
+                ctx.Canvas.DrawText(trimmed, activeFormat, new Rect(wordRect.X - 2f, wordRect.Y, wordRect.Width, wordRect.Height), halo);
+                ctx.Canvas.DrawText(trimmed, activeFormat, new Rect(wordRect.X + 2f, wordRect.Y, wordRect.Width, wordRect.Height), halo);
+            }
 
-                ctx.Canvas.DrawText(trimmed, activeFormat, new Rect(wordRect.X, wordRect.Y + 3f, wordRect.Width, wordRect.Height), shadow);
-                ctx.Canvas.DrawText(trimmed, activeFormat, wordRect, brush);
-            }
-            finally
-            {
-                ctx.Canvas.Transform = savedT;
-            }
+            ctx.Canvas.DrawText(trimmed, activeFormat, new Rect(wordRect.X, wordRect.Y + 3f, wordRect.Width, wordRect.Height), shadow);
+            ctx.Canvas.DrawText(trimmed, activeFormat, wordRect, brush);
         }
     }
 

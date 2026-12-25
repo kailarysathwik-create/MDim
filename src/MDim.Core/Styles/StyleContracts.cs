@@ -77,7 +77,8 @@ public readonly record struct StyleFrameContext(
     MotionIntensity MotionIntensity = MotionIntensity.Calm,
     float SongTempoFactor = 1f,
     float LyricOpacity = 1f,
-    VisualTheme VisualTheme = VisualTheme.Cel);
+    VisualTheme VisualTheme = VisualTheme.Cel,
+    bool NightModeActive = false);
 
 /// <summary>
 /// Registry for light and lyric style plugins so the renderer never switches on style names.

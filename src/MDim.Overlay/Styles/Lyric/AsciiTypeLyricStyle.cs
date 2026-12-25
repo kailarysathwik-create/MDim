@@ -42,17 +42,21 @@ public sealed class AsciiTypeLyricStyle : ID2DLyricStyle
         }
         history.Reverse();
 
-        float scale = Math.Clamp(h / 640f, 1.0f, 2.0f) * Math.Clamp(frame.LyricSizeScale, 0.5f, 1.8f);
+        // 1.5x bigger font in Night Mode, always auto-fitted strictly inside 84% width so it never clips.
+        float nightBoost = frame.NightModeActive ? 1.50f : 1.0f;
+        float scale = Math.Clamp(h / 640f, 1.0f, 2.0f) * Math.Clamp(frame.LyricSizeScale, 0.5f, 1.8f) * nightBoost;
         float maxLen = Math.Max(8f, history.Max(x => x.Line.Text.Length));
-        float fitScale = (w * 0.78f) / Math.Max(1f, (maxLen + 3f) * atlas.CellWidth * scale * 0.92f);
+        float maxBoxW = w * 0.84f;
+        float fitScale = maxBoxW / Math.Max(1f, (maxLen + 3f) * atlas.CellWidth * scale * 0.92f);
         if (fitScale < 1f) scale *= fitScale;
-        else if (maxLen < 20f) scale *= Math.Min(1.32f, fitScale);
+        else if (maxLen < 20f && !frame.NightModeActive) scale *= Math.Min(1.32f, fitScale);
 
         var (driftX, driftY) = TextMotionHelper.AmbientDrift(frame.SongPositionSeconds, frame.SongTempoFactor, frame.MotionIntensity);
         float cw = atlas.CellWidth * scale * 0.92f;
         float ch = atlas.CellHeight * scale * 0.92f;
-        float lineSpacing = ch * 1.52f;
-        float anchorX = (frame.WorkAreaCenterX > 0 ? frame.WorkAreaCenterX : w * 0.5f) - Math.Min(w * 0.38f, (maxLen + 2f) * cw * 0.5f) + driftX;
+        float lineSpacing = ch * 1.48f;
+        float totalW = Math.Min(maxBoxW, (maxLen + 2f) * cw);
+        float anchorX = Math.Clamp((frame.WorkAreaCenterX > 0 ? frame.WorkAreaCenterX : w * 0.5f) - totalW * 0.5f + driftX, w * 0.06f, w * 0.90f);
         float anchorY = (frame.WorkAreaCenterY > 0 ? frame.WorkAreaCenterY : h * 0.5f) + frame.LyricVerticalPosition * (h * 0.34f) + driftY;
 
         bool cursorOn = ((int)(frame.ElapsedSeconds * 2.4) % 2) == 0;
@@ -123,13 +127,14 @@ public sealed class AsciiTypeLyricStyle : ID2DLyricStyle
                 : $"  {line.Text}";
 
             string fam = ctx.Fonts?.PickFamilyForText(line.Text, isDisplay: isCurrent) ?? BundledFonts.TeluguBody;
-            float size = Math.Clamp(h * 0.048f, 26f, 48f) * Math.Clamp(frame.LyricSizeScale, 0.6f, 1.6f);
+            float baseNonAscii = Math.Clamp(h * 0.048f, 26f, 48f) * Math.Clamp(frame.LyricSizeScale, 0.6f, 1.6f) * nightBoost;
+            float size = TextMotionHelper.FitFontSize(ctx, text, fam, baseNonAscii, w * 0.80f, maxLines: 2);
             using var fmt = ctx.Fonts is not null
                 ? ctx.Fonts.CreateFormat(fam, size, FontWeight.Normal, TextAlignment.Leading, ParagraphAlignment.Near, WordWrapping.Wrap)
                 : _fallbackFormat!;
 
             var col = isCurrent ? RgbColor.Lerp(frame.Color0, RgbColor.White, 0.62f) : RgbColor.White;
-            var rect = new Rect(anchorX, y, w * 0.76f, Math.Max(lineSpacing, size * 1.6f));
+            var rect = new Rect(anchorX, y, Math.Min(w * 0.82f, w - anchorX - 24f), Math.Max(lineSpacing, size * 1.8f));
             using var shadow = ctx.Canvas.CreateSolidColorBrush(new Color4(0f, 0f, 0f, 0.55f * alpha));
             using var brush = ctx.Canvas.CreateSolidColorBrush(new Color4(col.Rf, col.Gf, col.Bf, alpha));
             ctx.Canvas.DrawText(text, fmt, new Rect(rect.X, rect.Y + 2f, rect.Width, rect.Height), shadow);

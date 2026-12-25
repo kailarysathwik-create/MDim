@@ -24,6 +24,7 @@ public sealed class OverlayRenderState
     public bool FisheyeEnabled { get; set; } = true;
     public float FisheyeStrength { get; set; } = 0.35f;
     public bool NightModeActive { get; set; } = false;
+    public float NightModeGlowScale { get; set; } = 1.80f;
     public int TrackGeneration { get; set; }
     public bool ShowObjects { get; set; } = true;
     public float ObjectIntensity { get; set; } = 0.7f;
@@ -312,10 +313,14 @@ public sealed class OverlayRenderer : IDisposable
                 ? Math.Min(targetDim, _focusDimAlpha + dimStep)
                 : Math.Max(targetDim, _focusDimAlpha - dimStep);
 
-            // Night Mode protects OLED/LCD screens with lower brightness and gentle slow pixel shift.
-            float effectiveBrightness = snap.NightModeActive ? Math.Min(snap.Brightness, 0.62f) * 0.72f : snap.Brightness;
-            float shiftX = snap.NightModeActive ? MathF.Sin((float)(now * 0.07)) * 18f : 0f;
-            float shiftY = snap.NightModeActive ? MathF.Cos((float)(now * 0.05)) * 12f : 0f;
+            // Night Mode: ~1.8x thicker & brighter edge glow with wider bloom (own slider) + slow shift for burn-in safety.
+            float nightMult = snap.NightModeActive ? Math.Clamp(snap.NightModeGlowScale, 0.6f, 2.5f) : 1.0f;
+            float effectiveThickness = snap.Thickness * nightMult;
+            float effectiveBrightness = snap.NightModeActive
+                ? Math.Clamp(snap.Brightness * nightMult, 0.45f, 2.4f)
+                : snap.Brightness;
+            float shiftX = snap.NightModeActive ? MathF.Sin((float)(now * 0.055)) * 22f : 0f;
+            float shiftY = snap.NightModeActive ? MathF.Cos((float)(now * 0.042)) * 14f : 0f;
 
             var frame = new StyleFrameContext(
                 ViewportWidth: logicalW,
@@ -326,7 +331,7 @@ public sealed class OverlayRenderer : IDisposable
                 Color0: snap.Color0,
                 Color1: snap.Color1,
                 Color2: snap.Color2,
-                Thickness: snap.Thickness,
+                Thickness: effectiveThickness,
                 Brightness: effectiveBrightness,
                 Speed: snap.Speed,
                 BassLevel: audio.BassLevel,
@@ -343,7 +348,7 @@ public sealed class OverlayRenderer : IDisposable
                 CurrentLine: currentLine,
                 SongPositionSeconds: songPos,
                 ShowObjects: snap.ShowObjects,
-                ObjectIntensity: snap.NightModeActive ? snap.ObjectIntensity * 0.55f : snap.ObjectIntensity,
+                ObjectIntensity: snap.NightModeActive ? snap.ObjectIntensity * 0.72f : snap.ObjectIntensity,
                 WorkAreaCenterX: curMon.WorkCenterXDip + shiftX,
                 WorkAreaCenterY: curMon.WorkCenterYDip + shiftY,
                 LyricVerticalPosition: snap.LyricVerticalPosition,
@@ -351,7 +356,8 @@ public sealed class OverlayRenderer : IDisposable
                 MotionIntensity: snap.MotionIntensity,
                 SongTempoFactor: TextMotionHelper.EstimateTempoFactor(currentLine),
                 LyricOpacity: _lyricVisibility,
-                VisualTheme: snap.VisualTheme);
+                VisualTheme: snap.VisualTheme,
+                NightModeActive: snap.NightModeActive);
 
             var frameSw = Stopwatch.StartNew();
 

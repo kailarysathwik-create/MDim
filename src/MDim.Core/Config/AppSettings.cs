@@ -27,6 +27,7 @@ public sealed class AppSettings
     public float Thickness { get; set; } = 32f;
     public float Brightness { get; set; } = 0.95f;
     public float Speed { get; set; } = 1.0f;
+    public float NightModeGlowScale { get; set; } = 1.80f;
 
     public bool UseAlbumColors { get; set; } = true;
     public string ManualColor0 { get; set; } = "#ff2e5b";

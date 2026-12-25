@@ -38,6 +38,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private float _thickness;
     [ObservableProperty] private float _brightness;
     [ObservableProperty] private float _speed;
+    [ObservableProperty] private float _nightModeGlowScale;
     [ObservableProperty] private bool _useAlbumColors;
     [ObservableProperty] private string _manualColor0 = "#ff2e5b";
     [ObservableProperty] private string _manualColor1 = "#8f3dff";
@@ -96,6 +97,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             Thickness = s.Thickness;
             Brightness = s.Brightness;
             Speed = s.Speed;
+            NightModeGlowScale = s.NightModeGlowScale;
             UseAlbumColors = s.UseAlbumColors;
             ManualColor0 = s.ManualColor0;
             ManualColor1 = s.ManualColor1;
@@ -140,6 +142,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     partial void OnThicknessChanged(float value) { if (!_syncing) _controller.UpdateSettings(s => s.Thickness = value); }
     partial void OnBrightnessChanged(float value) { if (!_syncing) _controller.UpdateSettings(s => s.Brightness = value); }
     partial void OnSpeedChanged(float value) { if (!_syncing) _controller.UpdateSettings(s => s.Speed = value); }
+    partial void OnNightModeGlowScaleChanged(float value) { if (!_syncing) _controller.UpdateSettings(s => s.NightModeGlowScale = value); }
     partial void OnUseAlbumColorsChanged(bool value) { if (!_syncing) _controller.UpdateSettings(s => s.UseAlbumColors = value); }
     partial void OnManualColor0Changed(string value) { if (!_syncing && RgbColor.TryParseHex(value, out _)) _controller.UpdateSettings(s => s.ManualColor0 = value); }
     partial void OnManualColor1Changed(string value) { if (!_syncing && RgbColor.TryParseHex(value, out _)) _controller.UpdateSettings(s => s.ManualColor1 = value); }

@@ -11,9 +11,9 @@
     <ApplicationIcon>Assets\MDim.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <LangVersion>latest</LangVersion>
-    <Version>1.6.0</Version>
-    <AssemblyVersion>1.6.0.0</AssemblyVersion>
-    <FileVersion>1.6.0.0</FileVersion>
+    <Version>1.7.0</Version>
+    <AssemblyVersion>1.7.0.0</AssemblyVersion>
+    <FileVersion>1.7.0.0</FileVersion>
     <Product>MDim — Musical Dimension</Product>
     <AssemblyTitle>MDim</AssemblyTitle>
     <Company>MDim</Company>

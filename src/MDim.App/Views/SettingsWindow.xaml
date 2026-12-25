@@ -625,6 +625,7 @@
                                 <RowDefinition Height="34" />
                                 <RowDefinition Height="34" />
                                 <RowDefinition Height="34" />
+                                <RowDefinition Height="34" />
                             </Grid.RowDefinitions>
 
                             <TextBlock Grid.Row="0" Text="Thickness" VerticalAlignment="Center" Foreground="{StaticResource LabelBrush}" />
@@ -638,6 +639,10 @@
                             <TextBlock Grid.Row="2" Text="Flow Speed" VerticalAlignment="Center" Foreground="{StaticResource LabelBrush}" />
                             <Slider Grid.Row="2" Grid.Column="1" Minimum="0.2" Maximum="3.0" Value="{Binding Speed}" VerticalAlignment="Center" />
                             <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding Speed, StringFormat={}{0:F1}x}" HorizontalAlignment="Right" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{StaticResource Muted}" />
+
+                            <TextBlock Grid.Row="3" Text="Night Mode Glow" VerticalAlignment="Center" Foreground="{StaticResource LabelBrush}" />
+                            <Slider Grid.Row="3" Grid.Column="1" Minimum="0.8" Maximum="2.5" Value="{Binding NightModeGlowScale}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Row="3" Grid.Column="2" Text="{Binding NightModeGlowScale, StringFormat={}{0:F1}x}" HorizontalAlignment="Right" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{StaticResource Muted}" />
                         </Grid>
 
                         <CheckBox Content="Use album art colors automatically" IsChecked="{Binding UseAlbumColors}" Margin="0,0,0,10" />
@@ -708,7 +713,7 @@
             <Grid>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Border Background="#2D1D34" CornerRadius="8" Padding="8,2" Margin="0,0,10,0">
-                        <TextBlock Text="v1.6.0" FontSize="11" FontWeight="Bold" Foreground="#F39BB5" />
+                        <TextBlock Text="v1.7.0" FontSize="11" FontWeight="Bold" Foreground="#F39BB5" />
                     </Border>
                     <TextBlock Text="Changes apply live · Closing keeps MDim in your system tray"
                                FontSize="12" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />

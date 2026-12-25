@@ -273,6 +273,7 @@ public sealed class AppController : IDisposable
             s.Thickness = Settings.Thickness;
             s.Brightness = Settings.Brightness;
             s.Speed = Settings.Speed;
+            s.NightModeGlowScale = Settings.NightModeGlowScale;
             s.LyricVerticalPosition = Settings.LyricVerticalPosition;
             s.LyricSizeScale = Settings.LyricSizeScale;
             s.MotionIntensity = Settings.MotionIntensity;

@@ -52,20 +52,25 @@ public sealed class FlowLightStyle : ID2DLightStyle, IDisposable
         else
             _beatFlash = MathF.Max(0f, _beatFlash - dt * 3.8f);
 
-        float power = Math.Clamp(frame.Brightness, 0f, 1.5f);
+        float power = Math.Clamp(frame.Brightness, 0f, 2.4f);
         if (power <= 0.001f)
             return;
 
         float audioBoost = 0.55f + bass * 0.65f + _beatFlash * 0.35f;
-        float baseDepth = Math.Clamp(frame.Thickness, 6f, 160f) * (0.85f + bass * 0.55f + _beatFlash * 0.25f);
+        float bloomSpread = frame.NightModeActive ? 2.65f : 1.9f;
+        float maxDepth = frame.NightModeActive ? 280f : 160f;
+        float baseDepth = Math.Clamp(frame.Thickness, 6f, maxDepth) * (0.85f + bass * 0.55f + _beatFlash * 0.25f);
+
+        // Slow subtle edge shift in Night Mode to protect OLED/LCD panels.
+        float shift = frame.NightModeActive ? MathF.Sin((float)(frame.ElapsedSeconds * 0.06)) * 0.03f : 0f;
 
         EnsureAlphaMasks(canvas, w, h, baseDepth);
-        EnsureColorBrushes(canvas, w, h, frame.Color0, frame.Color1, frame.Color2, _phase);
+        EnsureColorBrushes(canvas, w, h, frame.Color0, frame.Color1, frame.Color2, (_phase + shift + 1f) % 1f);
 
-        // 3 smooth layered passes using the exact same cached brushes (varying only Layer Opacity + depth scale!).
-        DrawEdgePass(canvas, w, h, baseDepth * 1.9f, Math.Clamp(0.32f * power * audioBoost, 0f, 1f));
-        DrawEdgePass(canvas, w, h, baseDepth * 1.0f, Math.Clamp(0.56f * power * audioBoost, 0f, 1f));
-        DrawEdgePass(canvas, w, h, Math.Max(3f, baseDepth * 0.24f), Math.Clamp(0.84f * power * (0.8f + bass * 0.35f), 0f, 1f));
+        // 3 smooth layered passes with wider bloom in Night Mode.
+        DrawEdgePass(canvas, w, h, baseDepth * bloomSpread, Math.Clamp((frame.NightModeActive ? 0.42f : 0.32f) * power * audioBoost, 0f, 1f));
+        DrawEdgePass(canvas, w, h, baseDepth * (frame.NightModeActive ? 1.25f : 1.0f), Math.Clamp(0.58f * power * audioBoost, 0f, 1f));
+        DrawEdgePass(canvas, w, h, Math.Max(4f, baseDepth * 0.28f), Math.Clamp(0.86f * power * (0.8f + bass * 0.35f), 0f, 1f));
     }
 
     private void DrawEdgePass(ID2D1DeviceContext canvas, float w, float h, float depth, float alpha)

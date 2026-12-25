@@ -120,7 +120,53 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle, IDisposable
                 BuildBlockPixels(activeWord, w, cx, cy, sizeScale, atlas);
         }
 
+        // Subtle dark halo + corner bracket outline hugging the active ASCII block word so every letter pops cleanly.
+        if (_pixels.Count > 0)
+        {
+            float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
+            foreach (var p in _pixels)
+            {
+                if (p.TargetX < minX) minX = p.TargetX;
+                if (p.TargetY < minY) minY = p.TargetY;
+                if (p.TargetX + p.CellW > maxX) maxX = p.TargetX + p.CellW;
+                if (p.TargetY + p.CellH > maxY) maxY = p.TargetY + p.CellH;
+            }
+
+            float padX = 22f;
+            float padY = 18f;
+            float bx = minX - padX + driftX;
+            float by = minY - padY + driftY;
+            float bw = (maxX - minX) + padX * 2f;
+            float bh = (maxY - minY) + padY * 2f;
+
+            // Soft dark radial pill behind the word — keeps the same dark rain theme while maximizing contrast.
+            var pill = new RoundedRectangle(new System.Drawing.RectangleF(bx, by, bw, bh), 18f, 18f);
+            using var pillBg = ctx.Canvas.CreateSolidColorBrush(new Color4(0.02f, 0.02f, 0.04f, 0.48f * opacity));
+            ctx.Canvas.FillRoundedRectangle(pill, pillBg);
+
+            // Subtle crisp corner brackets + hairline outline in palette color (pure ASCII/terminal look).
+            using var outlineBrush = ctx.Canvas.CreateSolidColorBrush(new Color4(frame.Color0.Rf, frame.Color0.Gf, frame.Color0.Bf, 0.24f * opacity));
+            ctx.Canvas.DrawRoundedRectangle(pill, outlineBrush, 1.2f);
+
+            float br = Math.Min(20f, Math.Min(bw, bh) * 0.28f);
+            using var cornerBrush = ctx.Canvas.CreateSolidColorBrush(new Color4(frame.Color1.Rf, frame.Color1.Gf, frame.Color1.Bf, 0.78f * opacity));
+            // Top-left bracket
+            ctx.Canvas.DrawLine(new Vector2(bx, by + br), new Vector2(bx, by), cornerBrush, 2.2f);
+            ctx.Canvas.DrawLine(new Vector2(bx, by), new Vector2(bx + br, by), cornerBrush, 2.2f);
+            // Top-right bracket
+            ctx.Canvas.DrawLine(new Vector2(bx + bw - br, by), new Vector2(bx + bw, by), cornerBrush, 2.2f);
+            ctx.Canvas.DrawLine(new Vector2(bx + bw, by), new Vector2(bx + bw, by + br), cornerBrush, 2.2f);
+            // Bottom-left bracket
+            ctx.Canvas.DrawLine(new Vector2(bx, by + bh - br), new Vector2(bx, by + bh), cornerBrush, 2.2f);
+            ctx.Canvas.DrawLine(new Vector2(bx, by + bh), new Vector2(bx + br, by + bh), cornerBrush, 2.2f);
+            // Bottom-right bracket
+            ctx.Canvas.DrawLine(new Vector2(bx + bw - br, by + bh), new Vector2(bx + bw, by + bh), cornerBrush, 2.2f);
+            ctx.Canvas.DrawLine(new Vector2(bx + bw, by + bh - br), new Vector2(bx + bw, by + bh), cornerBrush, 2.2f);
+        }
+
         // Advance and draw crumbling + active block letters in one atlas batch.
+        float fishR = Math.Max(w * 0.42f, 320f);
+        float fishK = frame.FisheyeIntensity;
         atlas.BeginBatch(ctx.Canvas, out var prevMode);
         try
         {
@@ -139,8 +185,9 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle, IDisposable
                     continue;
                 }
 
+                var (fx, fy, fs, _) = TextMotionHelper.ApplyFisheye(p.TargetX, p.TargetY, cx, cy, fishR, fishK);
                 var col = frame.Color1;
-                atlas.DrawChar(ctx.Canvas, p.Glyph, p.TargetX, p.TargetY, p.CellW, p.CellH,
+                atlas.DrawChar(ctx.Canvas, p.Glyph, fx, fy, p.CellW * fs, p.CellH * fs,
                     new Color4(col.Rf, col.Gf, col.Bf, alpha));
             }
 
@@ -156,16 +203,28 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle, IDisposable
                 {
                     float localT = Math.Clamp((prog - p.DelayFraction) / 0.34f, 0f, 1f);
                     float ease = 1f - MathF.Pow(1f - localT, 3f);
-                    float y = p.TargetY - (1f - ease) * p.SpawnOffsetY + driftY;
+                    float rawX = p.TargetX + driftX;
+                    float rawY = p.TargetY - (1f - ease) * p.SpawnOffsetY + driftY;
+                    var (fx, fy, fs, _) = TextMotionHelper.ApplyFisheye(rawX, rawY, cx, cy, fishR, fishK);
+                    float dw = p.CellW * fs;
+                    float dh = p.CellH * fs;
                     bool locked = localT >= 0.96f;
 
                     int glyphIdx = Math.Abs(rainTick + (int)p.TargetX) % RainChars.Length;
                     char glyph = locked ? p.Glyph : RainChars[glyphIdx];
+
+                    // Crisp dark outline pass behind every glyph so words read instantly against any background.
+                    float outAlpha = (locked ? 0.85f : 0.45f) * opacity;
+                    var outCol = new Color4(0f, 0f, 0f, outAlpha);
+                    atlas.DrawChar(ctx.Canvas, glyph, fx - 1.5f, fy, dw, dh, outCol);
+                    atlas.DrawChar(ctx.Canvas, glyph, fx + 1.5f, fy, dw, dh, outCol);
+                    atlas.DrawChar(ctx.Canvas, glyph, fx, fy + 1.8f, dw, dh, outCol);
+
                     var col = locked
-                        ? RgbColor.Lerp(frame.Color0, RgbColor.White, 0.56f)
+                        ? RgbColor.Lerp(frame.Color0, RgbColor.White, 0.62f)
                         : frame.Color0;
-                    float alpha = (locked ? 0.96f : (0.38f + 0.58f * ease)) * opacity;
-                    atlas.DrawChar(ctx.Canvas, glyph, p.TargetX + driftX, y, p.CellW, p.CellH,
+                    float alpha = (locked ? 0.99f : (0.40f + 0.58f * ease)) * opacity;
+                    atlas.DrawChar(ctx.Canvas, glyph, fx, fy, dw, dh,
                         new Color4(col.Rf, col.Gf, col.Bf, alpha));
                 }
             }
@@ -197,7 +256,7 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle, IDisposable
             }
         }
 
-        // Non-ASCII (Telugu/Hindi) active word display using bundled Ramabhadra / Kalam.
+        // Non-ASCII (Telugu/Hindi) active word display using bundled Ramabhadra / Kalam with subtle dark pill + brackets.
         if (activeWord.Length > 0 && !IsAsciiOnly(activeWord))
         {
             string fbFam = ctx.Fonts?.PickFamilyForText(activeWord, isDisplay: true) ?? BundledFonts.TeluguDisplay;
@@ -206,12 +265,48 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle, IDisposable
             try
             {
                 var fmt = ownedFb ?? _fallbackFormat!;
-                var rect = new Rect(cx - w * 0.42f + driftX, cy - fbSize * 0.90f + driftY, w * 0.84f, fbSize * 1.80f);
-                var c = RgbColor.Lerp(frame.Color0, RgbColor.White, 0.48f);
-                using var shadow = ctx.Canvas.CreateSolidColorBrush(new Color4(0f, 0f, 0f, 0.65f * opacity));
-                using var brush = ctx.Canvas.CreateSolidColorBrush(new Color4(c.Rf, c.Gf, c.Bf, 0.98f * opacity));
-                ctx.Canvas.DrawText(activeWord, fmt, new Rect(rect.X, rect.Y + 3f, rect.Width, rect.Height), shadow);
-                ctx.Canvas.DrawText(activeWord, fmt, rect, brush);
+                using var measure = ctx.DWrite.CreateTextLayout(activeWord, fmt, w * 0.84f, fbSize * 1.6f);
+                float padX = 28f, padY = 14f;
+                float bw = Math.Max(140f, measure.Metrics.WidthIncludingTrailingWhitespace + padX * 2f);
+                float bh = Math.Max(fbSize * 1.25f, measure.Metrics.Height + padY * 2f);
+                float bx = cx - bw * 0.5f + driftX;
+                float by = cy - bh * 0.5f + driftY;
+
+                var pill = new RoundedRectangle(new System.Drawing.RectangleF(bx, by, bw, bh), 18f, 18f);
+                using var pillBg = ctx.Canvas.CreateSolidColorBrush(new Color4(0.02f, 0.02f, 0.04f, 0.50f * opacity));
+                using var outlineBrush = ctx.Canvas.CreateSolidColorBrush(new Color4(frame.Color0.Rf, frame.Color0.Gf, frame.Color0.Bf, 0.30f * opacity));
+                ctx.Canvas.FillRoundedRectangle(pill, pillBg);
+                ctx.Canvas.DrawRoundedRectangle(pill, outlineBrush, 1.2f);
+
+                float br = Math.Min(18f, bh * 0.28f);
+                using var cornerBrush = ctx.Canvas.CreateSolidColorBrush(new Color4(frame.Color1.Rf, frame.Color1.Gf, frame.Color1.Bf, 0.82f * opacity));
+                ctx.Canvas.DrawLine(new Vector2(bx, by + br), new Vector2(bx, by), cornerBrush, 2.2f);
+                ctx.Canvas.DrawLine(new Vector2(bx, by), new Vector2(bx + br, by), cornerBrush, 2.2f);
+                ctx.Canvas.DrawLine(new Vector2(bx + bw - br, by), new Vector2(bx + bw, by), cornerBrush, 2.2f);
+                ctx.Canvas.DrawLine(new Vector2(bx + bw, by), new Vector2(bx + bw, by + br), cornerBrush, 2.2f);
+                ctx.Canvas.DrawLine(new Vector2(bx, by + bh - br), new Vector2(bx, by + bh), cornerBrush, 2.2f);
+                ctx.Canvas.DrawLine(new Vector2(bx, by + bh), new Vector2(bx + br, by + bh), cornerBrush, 2.2f);
+                ctx.Canvas.DrawLine(new Vector2(bx + bw - br, by + bh), new Vector2(bx + bw, by + bh), cornerBrush, 2.2f);
+                ctx.Canvas.DrawLine(new Vector2(bx + bw, by + bh - br), new Vector2(bx + bw, by + bh), cornerBrush, 2.2f);
+
+                var (_, _, fs, ft) = TextMotionHelper.ApplyFisheye(cx + driftX, cy + driftY, cx, cy, fishR, fishK);
+                var savedT = ctx.Canvas.Transform;
+                if (Math.Abs(fs - 1f) > 0.001f || Math.Abs(ft) > 0.001f)
+                    ctx.Canvas.Transform = Matrix3x2.CreateRotation(ft, new Vector2(cx + driftX, cy + driftY)) *
+                                           Matrix3x2.CreateScale(fs, fs, new Vector2(cx + driftX, cy + driftY)) * savedT;
+                try
+                {
+                    var rect = new Rect(bx, by, bw, bh);
+                    var c = RgbColor.Lerp(frame.Color0, RgbColor.White, 0.52f);
+                    using var shadow = ctx.Canvas.CreateSolidColorBrush(new Color4(0f, 0f, 0f, 0.72f * opacity));
+                    using var brush = ctx.Canvas.CreateSolidColorBrush(new Color4(c.Rf, c.Gf, c.Bf, 0.99f * opacity));
+                    ctx.Canvas.DrawText(activeWord, fmt, new Rect(rect.X, rect.Y + 3f, rect.Width, rect.Height), shadow);
+                    ctx.Canvas.DrawText(activeWord, fmt, rect, brush);
+                }
+                finally
+                {
+                    ctx.Canvas.Transform = savedT;
+                }
             }
             finally
             {

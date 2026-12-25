@@ -58,6 +58,11 @@ public sealed class AsciiTypeLyricStyle : ID2DLyricStyle
         bool cursorOn = ((int)(frame.ElapsedSeconds * 2.4) % 2) == 0;
         var promptColor = frame.Color1;
 
+        float fishR = Math.Max(w * 0.44f, 340f);
+        float fishK = frame.FisheyeIntensity;
+        float fishCx = frame.WorkAreaCenterX > 0 ? frame.WorkAreaCenterX : w * 0.5f;
+        float fishCy = (frame.WorkAreaCenterY > 0 ? frame.WorkAreaCenterY : h * 0.5f) + frame.LyricVerticalPosition * (h * 0.34f);
+
         atlas.BeginBatch(ctx.Canvas, out var prevMode);
         try
         {
@@ -67,7 +72,7 @@ public sealed class AsciiTypeLyricStyle : ID2DLyricStyle
                 int age = history.Count - 1 - row;
                 bool isCurrent = age == 0;
                 float y = anchorY - age * lineSpacing;
-                float alpha = isCurrent ? 0.96f : Math.Clamp(0.55f - age * 0.16f, 0.12f, 0.55f);
+                float alpha = (isCurrent ? 0.96f : Math.Clamp(0.55f - age * 0.16f, 0.12f, 0.55f)) * Math.Clamp(frame.LyricOpacity, 0f, 1f);
 
                 if (string.IsNullOrWhiteSpace(line.Text))
                     continue;
@@ -80,7 +85,8 @@ public sealed class AsciiTypeLyricStyle : ID2DLyricStyle
                     float x = anchorX;
                     for (int p = 0; p < prefix.Length; p++)
                     {
-                        atlas.DrawChar(ctx.Canvas, prefix[p], x, y, cw, ch,
+                        var (fx, fy, fs, _) = TextMotionHelper.ApplyFisheye(x, y, fishCx, fishCy, fishR, fishK);
+                        atlas.DrawChar(ctx.Canvas, prefix[p], fx, fy, cw * fs, ch * fs,
                             new Color4(promptColor.Rf, promptColor.Gf, promptColor.Bf, alpha));
                         x += cw;
                     }
@@ -88,16 +94,18 @@ public sealed class AsciiTypeLyricStyle : ID2DLyricStyle
                     var txtCol = isCurrent ? RgbColor.Lerp(frame.Color0, RgbColor.White, 0.65f) : RgbColor.White;
                     for (int c = 0; c < visible.Length && x + cw < w * 0.92f; c++)
                     {
-                        atlas.DrawChar(ctx.Canvas, visible[c], x, y, cw, ch,
+                        var (fx, fy, fs, _) = TextMotionHelper.ApplyFisheye(x, y, fishCx, fishCy, fishR, fishK);
+                        atlas.DrawChar(ctx.Canvas, visible[c], fx, fy, cw * fs, ch * fs,
                             new Color4(txtCol.Rf, txtCol.Gf, txtCol.Bf, alpha));
                         x += cw;
                     }
 
                     if (isCurrent && cursorOn)
                     {
+                        var (fx, fy, fs, _) = TextMotionHelper.ApplyFisheye(x, y, fishCx, fishCy, fishR, fishK);
                         var curCol = frame.Color0;
-                        atlas.DrawChar(ctx.Canvas, '_', x, y, cw, ch,
-                            new Color4(curCol.Rf, curCol.Gf, curCol.Bf, 0.98f));
+                        atlas.DrawChar(ctx.Canvas, '_', fx, fy, cw * fs, ch * fs,
+                            new Color4(curCol.Rf, curCol.Gf, curCol.Bf, 0.98f * Math.Clamp(frame.LyricOpacity, 0f, 1f)));
                     }
                 }
             }

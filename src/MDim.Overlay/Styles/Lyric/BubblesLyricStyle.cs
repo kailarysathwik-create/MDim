@@ -100,9 +100,12 @@ public sealed class BubblesLyricStyle : ID2DLyricStyle
             var shadowRect = new RoundedRectangle(new System.Drawing.RectangleF(left, top + 4f, bw, bh), 20f, 20f);
             var accent = (lineIdx % 2 == 0) ? frame.Color0 : frame.Color1;
 
+            var (_, _, fishScale, fishTilt) = TextMotionHelper.ApplyFisheye(left + bw * 0.5f, top + bh * 0.5f, centerX, bottomY - bh * 0.5f, Math.Max(h * 0.42f, 260f), frame.FisheyeIntensity);
+            float totalBubbleScale = popScale * fishScale;
             var savedT = ctx.Canvas.Transform;
-            if (isCurrent && popScale < 0.999f)
-                ctx.Canvas.Transform = Matrix3x2.CreateScale(popScale, popScale, new Vector2(left + bw * 0.5f, top + bh * 0.5f)) * savedT;
+            if (Math.Abs(totalBubbleScale - 1f) > 0.001f || Math.Abs(fishTilt) > 0.001f)
+                ctx.Canvas.Transform = Matrix3x2.CreateRotation(fishTilt, new Vector2(left + bw * 0.5f, top + bh * 0.5f)) *
+                                       Matrix3x2.CreateScale(totalBubbleScale, totalBubbleScale, new Vector2(left + bw * 0.5f, top + bh * 0.5f)) * savedT;
 
             try
             {

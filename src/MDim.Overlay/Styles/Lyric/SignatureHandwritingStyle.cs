@@ -172,6 +172,8 @@ public sealed class SignatureHandwritingStyle : ID2DLyricStyle, IDisposable
             var dest = new Rect(0f, 0f, w, h);
             // 1) Soft shadow bitmap blit (offset down-right for crisp readability on any wallpaper)
             ctx.Canvas.DrawBitmap(_shadowBmp, 0.42f * fade, InterpolationMode.Linear, new Rect(0f, 0f, w, h), Matrix4x4.CreateTranslation(2.5f, 3.5f, 0f));
+            // 1b) Whisper-soft ambient halo pass (zero blur cost — slightly offset low-alpha ink pass)
+            ctx.Canvas.DrawBitmap(_inkBmp, 0.16f * fade, InterpolationMode.Linear, new Rect(0f, 0f, w, h), Matrix4x4.CreateTranslation(-1.2f, -1.0f, 0f));
             // 2) Clean crisp signature ink bitmap blit (ZERO per-frame GaussianBlur!)
             ctx.Canvas.DrawBitmap(_inkBmp, Math.Clamp(fade * Math.Clamp(frame.Brightness, 0.4f, 1.2f), 0f, 1f), InterpolationMode.Linear);
 
@@ -237,7 +239,9 @@ public sealed class SignatureHandwritingStyle : ID2DLyricStyle, IDisposable
             return;
 
         float sizeScale = Math.Clamp(ctx.Frame.LyricSizeScale, 0.5f, 1.8f);
-        float baseSize = Math.Min(185f, ctx.Frame.ViewportWidth / 5.4f) * sizeScale;
+        // Short punchy phrases auto-scale up cleanly; long lines shrink to fit 82% width.
+        float punchBoost = rawWords.Count <= 2 ? 1.16f : (line.Text.Length <= 14 ? 1.08f : 1.0f);
+        float baseSize = Math.Min(198f, ctx.Frame.ViewportWidth / 5.2f) * sizeScale * punchBoost;
 
         // Grab cached strokes instantly; if any word is not yet pre-traced, kick off background trace without stalling the frame!
         var traced = new List<TracedWord>(rawWords.Count);

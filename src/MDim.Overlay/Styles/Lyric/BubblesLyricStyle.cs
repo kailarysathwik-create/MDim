@@ -69,7 +69,8 @@ public sealed class BubblesLyricStyle : ID2DLyricStyle
         {
             var (line, lineIdx) = shown[k];
             bool isCurrent = k == 0;
-            float fade = isCurrent ? 1f : Math.Clamp(0.68f - (k - 1) * 0.20f, 0.10f, 0.68f);
+            float fade = (isCurrent ? 1f : Math.Clamp(0.68f - (k - 1) * 0.20f, 0.10f, 0.68f)) * Math.Clamp(frame.LyricOpacity, 0f, 1f);
+            if (fade <= 0.005f) continue;
 
             string displayText = string.IsNullOrWhiteSpace(line.Text) ? "•••" : line.Text;
             if (isCurrent && !string.IsNullOrWhiteSpace(line.Text) && line.Words is { Count: > 0 } && frame.WordIndex >= 0)
@@ -79,7 +80,8 @@ public sealed class BubblesLyricStyle : ID2DLyricStyle
             }
 
             string fam = ctx.Fonts?.PickFamilyForText(displayText, isDisplay: false) ?? BundledFonts.DisplayLatin;
-            float size = Math.Clamp(h * 0.036f, 20f, 32f) * Math.Clamp(frame.LyricSizeScale, 0.5f, 1.8f);
+            float baseSize = Math.Clamp(h * 0.036f, 20f, 34f) * Math.Clamp(frame.LyricSizeScale, 0.5f, 1.8f);
+            float size = displayText.Length <= 14 ? baseSize * 1.12f : (displayText.Length > 42 ? baseSize * 0.86f : baseSize);
             using var fmt = ctx.Fonts is not null
                 ? ctx.Fonts.CreateFormat(fam, size, FontWeight.SemiBold, TextAlignment.Leading, ParagraphAlignment.Near, WordWrapping.Wrap)
                 : _format;
@@ -89,31 +91,48 @@ public sealed class BubblesLyricStyle : ID2DLyricStyle
             float bh = Math.Max(40f, metrics.Height + padY * 2f);
 
             float slideOffset = isCurrent ? (1f - ease) * 20f : 0f;
+            float popScale = isCurrent ? 0.96f + ease * 0.04f : 1f;
             float top = cursorY - bh + slideOffset;
             float left = centerX - bw * 0.5f + ((lineIdx % 2 == 0) ? -12f : 12f);
 
             var rect = new RoundedRectangle(new System.Drawing.RectangleF(left, top, bw, bh), 20f, 20f);
+            var shadowRect = new RoundedRectangle(new System.Drawing.RectangleF(left, top + 4f, bw, bh), 20f, 20f);
             var accent = (lineIdx % 2 == 0) ? frame.Color0 : frame.Color1;
 
-            // Soft dark glass bubble fill
-            float fillAlpha = (isCurrent ? 0.78f : 0.48f) * fade;
-            var bg = isCurrent
-                ? new Color4(0.07f + accent.Rf * 0.08f, 0.06f + accent.Gf * 0.08f, 0.09f + accent.Bf * 0.08f, fillAlpha)
-                : new Color4(0.06f, 0.06f, 0.08f, fillAlpha);
-            using var bgBrush = ctx.Canvas.CreateSolidColorBrush(bg);
-            ctx.Canvas.FillRoundedRectangle(rect, bgBrush);
+            var savedT = ctx.Canvas.Transform;
+            if (isCurrent && popScale < 0.999f)
+                ctx.Canvas.Transform = Matrix3x2.CreateScale(popScale, popScale, new Vector2(left + bw * 0.5f, top + bh * 0.5f)) * savedT;
 
-            // Crisp accent border on active bubble, faint border on older bubbles
-            using var borderBrush = ctx.Canvas.CreateSolidColorBrush(
-                isCurrent
-                    ? new Color4(accent.Rf, accent.Gf, accent.Bf, 0.68f * fade)
-                    : new Color4(1f, 1f, 1f, 0.14f * fade));
-            ctx.Canvas.DrawRoundedRectangle(rect, borderBrush, isCurrent ? 1.8f : 1.0f);
+            try
+            {
+                // Soft drop shadow behind bubble
+                using var shBrush = ctx.Canvas.CreateSolidColorBrush(new Color4(0f, 0f, 0f, 0.36f * fade));
+                ctx.Canvas.FillRoundedRectangle(shadowRect, shBrush);
 
-            // Text
-            var txtCol = isCurrent ? RgbColor.White : new RgbColor(220, 218, 226);
-            using var txtBrush = ctx.Canvas.CreateSolidColorBrush(new Color4(txtCol.Rf, txtCol.Gf, txtCol.Bf, (isCurrent ? 0.98f : 0.85f) * fade));
-            ctx.Canvas.DrawTextLayout(new Vector2(left + padX, top + padY), layout, txtBrush, DrawTextOptions.None);
+                // Soft dark glass bubble fill
+                float fillAlpha = (isCurrent ? 0.80f : 0.48f) * fade;
+                var bg = isCurrent
+                    ? new Color4(0.07f + accent.Rf * 0.09f, 0.06f + accent.Gf * 0.09f, 0.09f + accent.Bf * 0.09f, fillAlpha)
+                    : new Color4(0.06f, 0.06f, 0.08f, fillAlpha);
+                using var bgBrush = ctx.Canvas.CreateSolidColorBrush(bg);
+                ctx.Canvas.FillRoundedRectangle(rect, bgBrush);
+
+                // Crisp accent border on active bubble, faint border on older bubbles
+                using var borderBrush = ctx.Canvas.CreateSolidColorBrush(
+                    isCurrent
+                        ? new Color4(accent.Rf, accent.Gf, accent.Bf, 0.72f * fade)
+                        : new Color4(1f, 1f, 1f, 0.14f * fade));
+                ctx.Canvas.DrawRoundedRectangle(rect, borderBrush, isCurrent ? 1.8f : 1.0f);
+
+                // Text
+                var txtCol = isCurrent ? RgbColor.White : new RgbColor(220, 218, 226);
+                using var txtBrush = ctx.Canvas.CreateSolidColorBrush(new Color4(txtCol.Rf, txtCol.Gf, txtCol.Bf, (isCurrent ? 0.98f : 0.85f) * fade));
+                ctx.Canvas.DrawTextLayout(new Vector2(left + padX, top + padY), layout, txtBrush, DrawTextOptions.None);
+            }
+            finally
+            {
+                ctx.Canvas.Transform = savedT;
+            }
 
             cursorY = top - gap - slideOffset;
             if (cursorY < h * 0.12f)

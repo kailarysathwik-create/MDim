@@ -19,7 +19,11 @@ public sealed class WasapiLoopbackAnalyzer : IAudioAnalyzer
     private readonly float[] _smoothedBands = new float[AudioFrame.BandCount];
     private readonly Lock _bufferLock = new();
 
+    // NAudio 3.4 marks WasapiLoopbackCapture obsolete in favor of WasapiRecorder,
+    // which we keep as-is until a dedicated migration since system-wide loopback works across Spotify & Apple Music.
+#pragma warning disable CS0618
     private WasapiLoopbackCapture? _capture;
+#pragma warning restore CS0618
     private int _writeIndex;
     private int _sampleRate = 48000;
     private float _smoothedMid;
@@ -36,7 +40,9 @@ public sealed class WasapiLoopbackAnalyzer : IAudioAnalyzer
             return;
 
         _beat.Reset();
+#pragma warning disable CS0618
         var capture = new WasapiLoopbackCapture();
+#pragma warning restore CS0618
         _sampleRate = capture.WaveFormat.SampleRate;
         capture.DataAvailable += OnDataAvailable;
         capture.RecordingStopped += OnRecordingStopped;

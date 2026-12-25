@@ -93,7 +93,7 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle
             _wordChangedAt = frame.ElapsedSeconds;
 
             if (activeWord.Length > 0 && IsAsciiOnly(activeWord))
-                BuildBlockPixels(activeWord, w, h, atlas);
+                BuildBlockPixels(activeWord, w, h, atlas, frame);
         }
 
         // Advance and draw crumbling pixels.
@@ -179,7 +179,7 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle
         }
     }
 
-    private void BuildBlockPixels(string word, float w, float h, GlyphAtlas atlas)
+    private void BuildBlockPixels(string word, float w, float h, GlyphAtlas atlas, in StyleFrameContext frame)
     {
         string upper = word.ToUpperInvariant();
         if (upper.Length > 14)
@@ -192,15 +192,19 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle
         float glyphW = 6f * stepX;
         float totalW = upper.Length * glyphW - stepX;
 
-        // Auto-fit if word is wider than 86% of screen.
-        float scale = totalW > w * 0.86f ? (w * 0.86f) / totalW : 1f;
+        // Auto-fit and scale cleanly inside 76% of the monitor work area width, honoring LyricSizeScale.
+        float maxW = w * 0.76f;
+        float sizeScale = Math.Clamp(frame.LyricSizeScale, 0.5f, 1.8f);
+        float scale = (totalW > maxW ? maxW / totalW : Math.Min(1.65f, (maxW * 0.58f) / Math.Max(1f, totalW))) * sizeScale;
         stepX *= scale;
         stepY *= scale;
         glyphW = 6f * stepX;
         totalW = upper.Length * glyphW - stepX;
 
-        float startX = (w - totalW) * 0.5f;
-        float startY = h * 0.60f;
+        float cx = frame.WorkAreaCenterX > 0 ? frame.WorkAreaCenterX : w * 0.5f;
+        float cy = (frame.WorkAreaCenterY > 0 ? frame.WorkAreaCenterY : h * 0.5f) + frame.LyricVerticalPosition * (h * 0.30f);
+        float startX = cx - totalW * 0.5f;
+        float startY = cy - (7f * stepY) * 0.5f;
         var rng = Random.Shared;
 
         for (int ci = 0; ci < upper.Length; ci++)

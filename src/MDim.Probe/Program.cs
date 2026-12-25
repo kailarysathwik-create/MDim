@@ -132,16 +132,36 @@ static void RunBench(string[] args)
             return sw.Elapsed.TotalSeconds % DemoTrackProvider.DurationSeconds;
         };
     });
+    var proc = Process.GetCurrentProcess();
+    var cpuStart = proc.TotalProcessorTime;
+    var wallSw = Stopwatch.StartNew();
     renderer.Start();
     Thread.Sleep(TimeSpan.FromSeconds(seconds));
-    audio.Stop();
+    wallSw.Stop();
+    var cpuActive = proc.TotalProcessorTime - cpuStart;
+    double activeCpuPct = (cpuActive.TotalMilliseconds / (wallSw.Elapsed.TotalMilliseconds * Environment.ProcessorCount)) * 100.0;
 
     var (frames, avg, p95, max, over25, fps) = renderer.GetFrameStats();
-    Console.WriteLine($"FRAMES : {frames}");
-    Console.WriteLine($"AVG    : {avg:F2} ms ({fps:F1} fps)");
-    Console.WriteLine($"P95    : {p95:F2} ms");
-    Console.WriteLine($"MAX    : {max:F2} ms");
-    Console.WriteLine($">25ms  : {over25} frames");
+
+    // Measure paused idle CPU % (draw nothing & sleep)
+    renderer.UpdateState(s => s.IsActive = false);
+    Thread.Sleep(400);
+    var idleStart = proc.TotalProcessorTime;
+    var idleWall = Stopwatch.StartNew();
+    Thread.Sleep(2500);
+    idleWall.Stop();
+    double idleCpuPct = ((proc.TotalProcessorTime - idleStart).TotalMilliseconds / (idleWall.Elapsed.TotalMilliseconds * Environment.ProcessorCount)) * 100.0;
+    double memMb = proc.WorkingSet64 / (1024.0 * 1024.0);
+    audio.Stop();
+
+    Console.WriteLine($"FRAMES   : {frames}");
+    Console.WriteLine($"AVG      : {avg:F2} ms ({fps:F1} fps)");
+    Console.WriteLine($"P95      : {p95:F2} ms");
+    Console.WriteLine($"MAX      : {max:F2} ms");
+    Console.WriteLine($">25ms    : {over25} frames");
+    Console.WriteLine($"CPU ACT  : {activeCpuPct:F2}% (target < 5%)");
+    Console.WriteLine($"CPU IDLE : {idleCpuPct:F2}% (paused)");
+    Console.WriteLine($"RAM      : {memMb:F1} MB");
     Console.WriteLine(renderer.Sync.FormatSummary());
 }
 

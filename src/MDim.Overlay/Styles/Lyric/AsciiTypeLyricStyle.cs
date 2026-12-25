@@ -33,13 +33,6 @@ public sealed class AsciiTypeLyricStyle : ID2DLyricStyle
 
         float w = frame.ViewportWidth;
         float h = frame.ViewportHeight;
-        float scale = Math.Clamp(h / 720f, 0.9f, 1.85f);
-        float cw = atlas.CellWidth * scale * 0.92f;
-        float ch = atlas.CellHeight * scale * 0.92f;
-        float lineSpacing = ch * 1.48f;
-        float anchorX = w * 0.14f;
-        float anchorY = h * 0.78f;
-
         // Collect up to 4 most recent non-empty lines including current.
         var history = new List<(LyricLine Line, int Index)>(4);
         for (int i = frame.CurrentLineIndex; i >= 0 && history.Count < 4; i--)
@@ -48,6 +41,18 @@ public sealed class AsciiTypeLyricStyle : ID2DLyricStyle
                 history.Add((lines[i], i));
         }
         history.Reverse();
+
+        float scale = Math.Clamp(h / 720f, 0.9f, 1.85f) * Math.Clamp(frame.LyricSizeScale, 0.5f, 1.8f);
+        float maxLen = Math.Max(8f, history.Max(x => x.Line.Text.Length));
+        float fitScale = (w * 0.74f) / Math.Max(1f, (maxLen + 3f) * atlas.CellWidth * scale * 0.92f);
+        if (fitScale < 1f) scale *= fitScale;
+        else if (maxLen < 20f) scale *= Math.Min(1.25f, fitScale);
+
+        float cw = atlas.CellWidth * scale * 0.92f;
+        float ch = atlas.CellHeight * scale * 0.92f;
+        float lineSpacing = ch * 1.48f;
+        float anchorX = (frame.WorkAreaCenterX > 0 ? frame.WorkAreaCenterX : w * 0.5f) - Math.Min(w * 0.36f, (maxLen + 2f) * cw * 0.5f);
+        float anchorY = (frame.WorkAreaCenterY > 0 ? frame.WorkAreaCenterY : h * 0.5f) + frame.LyricVerticalPosition * (h * 0.28f);
 
         bool cursorOn = ((int)(frame.ElapsedSeconds * 2.4) % 2) == 0;
         var promptColor = frame.Color1;

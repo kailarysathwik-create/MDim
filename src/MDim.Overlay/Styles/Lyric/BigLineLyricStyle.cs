@@ -37,7 +37,8 @@ public sealed class BigLineLyricStyle : ID2DLyricStyle
         float maxW = w * 0.70f;
         float left = cx - maxW * 0.5f;
         float sizeScale = Math.Clamp(frame.LyricSizeScale, 0.5f, 1.8f);
-        float baseSize = Math.Clamp(h * 0.068f, 34f, 68f) * sizeScale;
+        float punchBoost = frame.CurrentLine is not null && frame.CurrentLine.Text.Length is > 0 and <= 16 ? 1.18f : 1.0f;
+        float baseSize = Math.Clamp(h * 0.070f, 34f, 72f) * sizeScale * punchBoost;
 
         int lineIdx = frame.CurrentLineIndex;
         var current = frame.CurrentLine;
@@ -168,10 +169,15 @@ public sealed class BigLineLyricStyle : ID2DLyricStyle
 
                     if (isActive)
                     {
-                        float o = 1.5f + blurAmount * 2.5f;
+                        float o = 1.6f + blurAmount * 2.5f;
                         canvas.DrawTextLayout(origin + new Vector2(-o, 0), layout, glowBrush, DrawTextOptions.None);
                         canvas.DrawTextLayout(origin + new Vector2(o, 0), layout, glowBrush, DrawTextOptions.None);
+                        canvas.DrawTextLayout(origin + new Vector2(0, -o * 0.6f), layout, glowBrush, DrawTextOptions.None);
                         canvas.DrawTextLayout(origin, layout, activeBrush, DrawTextOptions.None);
+
+                        // Subtle progress underline beneath the active word
+                        float uy = r.Top + r.Height + 2f;
+                        canvas.DrawLine(new Vector2(r.Left, uy), new Vector2(r.Left + r.Width * fillFraction, uy), activeBrush, 2.4f);
                     }
                     else
                     {

@@ -4,7 +4,7 @@ using MDim.Overlay.Rendering;
 namespace MDim.Overlay.Styles.Lyric.Effects;
 
 /// <summary>
-/// Auto mix: cycles smoothly across all 18 text effects, switching strictly at phrase/line breaks
+/// Auto mix: cycles smoothly across all 23 lyric effects, switching strictly at phrase/line breaks
 /// (never flickering mid-phrase).
 /// </summary>
 public sealed class AutoMixLyricStyle : ID2DLyricStyle
@@ -14,8 +14,8 @@ public sealed class AutoMixLyricStyle : ID2DLyricStyle
     private int _activeEffectIndex;
 
     public string Id => "fx-auto-mix";
-    public string DisplayName => "Auto mix (18 effects)";
-    public string Description => "Switches between all 18 text effects only at phrase breaks.";
+    public string DisplayName => "Auto mix (23 effects)";
+    public string Description => "Switches between all 23 lyric effects only at phrase breaks.";
     public LyricObjectRenderMode PreferredObjectMode => _effects[_activeEffectIndex].PreferredObjectMode;
 
     public AutoMixLyricStyle(IEnumerable<ID2DLyricStyle> effects)

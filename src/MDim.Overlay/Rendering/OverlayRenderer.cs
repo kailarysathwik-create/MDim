@@ -144,16 +144,14 @@ public sealed class OverlayRenderer : IDisposable
         registry.Register(new PulseLightStyle());
         registry.Register(new RippleLightStyle());
         registry.Register(new StillLightStyle());
-        registry.Register(new BigLineLyricStyle());
-        registry.Register(new AsciiRainLyricStyle());
-        registry.Register(new AsciiTypeLyricStyle());
-        registry.Register(new BubblesLyricStyle());
-        registry.Register(new DropLyricStyle());
-        registry.Register(new FisheyeLyricStyle());
-
-        ID2DLyricStyle[] textEffects =
+        ID2DLyricStyle[] allEffects =
         [
-            new SplitFlapLyricStyle(),
+            new BigLineLyricStyle(),
+            new AsciiRainLyricStyle(),
+            new AsciiTypeLyricStyle(),
+            new BubblesLyricStyle(),
+            new DropLyricStyle(),
+            new FisheyeLyricStyle(),
             new TypewriterLyricStyle(),
             new ScrambleDecodeLyricStyle(),
             new MaskRiseLyricStyle(),
@@ -173,8 +171,8 @@ public sealed class OverlayRenderer : IDisposable
             new StrikeReplaceLyricStyle()
         ];
 
-        registry.Register(new AutoMixLyricStyle(textEffects));
-        foreach (var fx in textEffects)
+        registry.Register(new AutoMixLyricStyle(allEffects));
+        foreach (var fx in allEffects)
             registry.Register(fx);
 
         return registry;

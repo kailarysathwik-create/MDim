@@ -673,11 +673,11 @@
                     </StackPanel>
                 </Border>
 
-                <!-- 18 Text Effects Quick Picker (with Live Preview) -->
+                <!-- 23 Lyric Effects Quick Picker (with Live Preview) -->
                 <Border Style="{StaticResource ClayCard}">
                     <StackPanel>
                         <Grid Margin="0,0,0,10">
-                            <TextBlock Text="18 TEXT EFFECTS PICKER (LIVE PREVIEW)" Style="{StaticResource SectionTitle}" Margin="4,0,0,0" VerticalAlignment="Center" />
+                            <TextBlock Text="23 LYRIC EFFECTS PICKER (LIVE PREVIEW)" Style="{StaticResource SectionTitle}" Margin="4,0,0,0" VerticalAlignment="Center" />
                             <Button Content="Auto Mix" HorizontalAlignment="Right" Padding="12,5" FontSize="11.5"
                                     Style="{StaticResource ClayAccentButton}"
                                     Command="{Binding SelectTextEffectCommand}" CommandParameter="fx-auto-mix" />

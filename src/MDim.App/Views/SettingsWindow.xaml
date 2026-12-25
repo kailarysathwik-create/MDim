@@ -638,7 +638,7 @@
                             <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding AsciiElementIntensity, StringFormat={}{0:P0}}" HorizontalAlignment="Right" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{StaticResource Muted}" />
                         </Grid>
 
-                        <TextBlock Text="Reacts live to bass, beats, mids, highs, and 16 FFT bands — pulses, ripples, and fires glitter bursts around your chosen 3D ASCII note."
+                        <TextBlock Text="Grooves live to the beat — kick hop with squash &amp; stretch, alternating sway, 3-zone bass/mid/high flex, and a 16-band circular ASCII EQ ring."
                                    FontSize="11.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="4,4,0,0" />
                     </StackPanel>
                 </Border>

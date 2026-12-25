@@ -10,30 +10,16 @@ interface VizParticle {
   bx: number;
   by: number;
   bz: number;
-  ox: number;
-  oy: number;
-  vx: number;
-  vy: number;
   ch: string;
   tier: "core" | "rim" | "shade";
-  glitterPhase: number;
   size: number;
   band: number;
-}
-
-interface BurstSpark {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  life: number;
-  size: number;
-  white: boolean;
 }
 
 const ASCII_CORE = "@#%*";
 const ASCII_RIM = "*+~=";
 const ASCII_SHADE = ":.-";
+const EQ_SPOKES = 32;
 
 function sampleCatmullRom(pts: [number, number, number][], samplesPerSeg: number): [number, number, number][] {
   const out: [number, number, number][] = [];
@@ -66,15 +52,10 @@ function makeParticle(bx: number, by: number, bz: number, tier: VizParticle["tie
     bx,
     by,
     bz,
-    ox: 0,
-    oy: 0,
-    vx: 0,
-    vy: 0,
     ch: pool[idx % pool.length],
     tier,
-    glitterPhase: (idx * 0.71) % (Math.PI * 2),
     size: (tier === "rim" ? 13 : tier === "core" ? 11.5 : 9.5) + boost,
-    band: Math.max(0, Math.min(15, Math.floor(((by + 1.2) / 2.4) * 16)))
+    band: Math.max(0, Math.min(15, Math.floor(((1.2 - by) / 2.4) * 16))) // Bottom=bass, Top=highs
   };
 }
 
@@ -230,14 +211,18 @@ export interface AsciiVisualizerSectionController {
   update: (dt: number, sample: AudioSample) => void;
 }
 
+function stepSpring(state: { pos: number; vel: number }, target: number, k: number, d: number, dt: number): void {
+  const accel = k * (target - state.pos) - d * state.vel;
+  state.vel += accel * dt;
+  state.pos += state.vel * dt;
+}
+
 export function mountAsciiVisualizerSection(): AsciiVisualizerSectionController {
   const section = document.getElementById("visualizer-track");
   const canvas = document.getElementById("visualizer-note-canvas") as HTMLCanvasElement | null;
   const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>(".viz-note-btn"));
   const reveals = Array.from(document.querySelectorAll<HTMLElement>(".viz-reveal"));
-  if (!section || !canvas) {
-    return { update: () => {} };
-  }
+  if (!section || !canvas) return { update: () => {} };
 
   const ctx = canvas.getContext("2d");
   if (!ctx) return { update: () => {} };
@@ -251,58 +236,42 @@ export function mountAsciiVisualizerSection(): AsciiVisualizerSectionController 
 
   let activeMode: NoteShape = "treble";
   let autoIndex = 0;
-  let autoTimer = 0;
+  let beatCount = 0;
   let beatPulse = 0;
-  let smoothBass = 0;
+  let grooveDir = 1;
   let time = 0;
   let width = 460;
   let height = 460;
-  let pointerX = -9999;
-  let pointerY = -9999;
-  let hover = false;
-  let tiltX = 0.05;
-  let tiltY = 0.16;
   let isVisible = false;
 
-  const sparks: BurstSpark[] = [];
-  const orbiters = Array.from({ length: 24 }, (_, i) => ({
-    angle: (i / 24) * Math.PI * 2,
-    radius: 0.94 + (i % 3) * 0.18,
-    speed: 0.25 + (i % 4) * 0.07,
-    yOff: Math.sin(i * 1.9) * 0.72,
-    ch: i % 3 === 0 ? "♪" : i % 3 === 1 ? "·" : "+",
-    phase: i * 0.65,
-    band: i % 16
-  }));
+  // Beat-locked groove springs (same physics as MDim desktop app)
+  const hop = { pos: 0, vel: 0 };
+  const squash = { pos: 0, vel: 0 };
+  const roll = { pos: 0, vel: 0 };
+  const yaw = { pos: 0, vel: 0 };
+  const sway = { pos: 0, vel: 0 };
 
-  const emitBurst = (x: number, y: number, count: number) => {
-    for (let i = 0; i < count; i++) {
-      if (sparks.length > 90) sparks.shift();
-      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
-      const speed = 44 + Math.random() * 145;
-      sparks.push({
-        x,
-        y,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 14,
-        life: 0.8 + Math.random() * 0.35,
-        size: 1.6 + Math.random() * 2.4,
-        white: Math.random() > 0.42
-      });
-    }
+  const triggerKick = (power: number) => {
+    beatPulse = 1;
+    grooveDir = -grooveDir;
+    hop.vel = -2.4 * power;
+    squash.vel = 2.8 * power;
+    roll.vel += grooveDir * 2.1 * power;
+    yaw.vel += grooveDir * 2.8 * power;
+    sway.vel += grooveDir * 1.4 * power;
   };
+
+  const order: Exclude<NoteShape, "auto">[] = ["treble", "eighth", "beamed"];
 
   const setActiveMode = (mode: NoteShape) => {
     activeMode = mode;
-    autoTimer = 0;
+    beatCount = 0;
     buttons.forEach((b) => {
       const on = b.dataset.note === mode;
       b.classList.toggle("active", on);
       b.setAttribute("aria-pressed", String(on));
     });
-    if (!reduced) {
-      emitBurst(width * 0.5, height * 0.5, 22);
-    }
+    if (!reduced) triggerKick(0.85);
   };
 
   buttons.forEach((btn) => {
@@ -311,6 +280,11 @@ export function mountAsciiVisualizerSection(): AsciiVisualizerSectionController 
       if (note) setActiveMode(note);
     });
   });
+
+  // Manual click grooves the note like a drum pad!
+  canvas.addEventListener("pointerdown", () => {
+    if (!reduced) triggerKick(1.1);
+  }, { passive: true });
 
   const resize = () => {
     const rect = canvas.getBoundingClientRect();
@@ -325,30 +299,10 @@ export function mountAsciiVisualizerSection(): AsciiVisualizerSectionController 
   new ResizeObserver(resize).observe(canvas);
 
   new IntersectionObserver(
-    (entries) => {
-      isVisible = entries.some((e) => e.isIntersecting);
-    },
+    (entries) => { isVisible = entries.some((e) => e.isIntersecting); },
     { rootMargin: "200px 0px" }
   ).observe(section);
 
-  canvas.addEventListener("pointermove", (e) => {
-    const rect = canvas.getBoundingClientRect();
-    pointerX = e.clientX - rect.left;
-    pointerY = e.clientY - rect.top;
-    hover = true;
-  }, { passive: true });
-  canvas.addEventListener("pointerleave", () => {
-    pointerX = -9999;
-    pointerY = -9999;
-    hover = false;
-  }, { passive: true });
-  canvas.addEventListener("pointerdown", (e) => {
-    if (reduced) return;
-    const rect = canvas.getBoundingClientRect();
-    emitBurst(e.clientX - rect.left, e.clientY - rect.top, 26);
-  }, { passive: true });
-
-  // Reveal choreography
   if (reduced) {
     reveals.forEach((el) => { el.style.opacity = "1"; el.style.clipPath = "none"; });
   } else {
@@ -364,126 +318,139 @@ export function mountAsciiVisualizerSection(): AsciiVisualizerSectionController 
           duration: 0.65,
           stagger: 0.1,
           ease: "power3.out",
-          onComplete: () => {
-            reveals.forEach((el) => { el.style.clipPath = "none"; });
-          }
+          onComplete: () => { reveals.forEach((el) => { el.style.clipPath = "none"; }); }
         });
       }
     });
   }
 
-  const order: Exclude<NoteShape, "auto">[] = ["treble", "eighth", "beamed"];
-
   return {
     update(dt: number, sample: AudioSample) {
       if (!isVisible) return;
-
       time += dt;
-      if (activeMode === "auto") {
-        autoTimer += dt;
-        if (autoTimer >= 4.2) {
-          autoTimer = 0;
-          autoIndex = (autoIndex + 1) % order.length;
-          emitBurst(width * 0.5, height * 0.5, 18);
+
+      const playing = sample.playing;
+      const bass = sample.bass;
+      const mid = sample.mid;
+      const high = sample.high;
+      const bands = sample.bands;
+
+      if (sample.beat && playing && !reduced) {
+        triggerKick(0.75 + bass * 0.55);
+        if (activeMode === "auto") {
+          beatCount++;
+          if (beatCount >= 8) {
+            beatCount = 0;
+            autoIndex = (autoIndex + 1) % order.length;
+          }
         }
+      } else {
+        beatPulse = Math.max(0, beatPulse - dt * 5.2);
       }
 
-      const targetBass = sample.playing
-        ? sample.bass
-        : 0.18 + 0.14 * Math.sin(time * 2.1);
-      smoothBass += (targetBass - smoothBass) * Math.min(1, dt * 10);
-
-      if (sample.beat && sample.playing) {
-        beatPulse = 1;
-        if (!reduced) emitBurst(width * 0.5, height * 0.5, 20);
-      } else {
-        beatPulse = Math.max(0, beatPulse - dt * 4.2);
+      if (!reduced) {
+        stepSpring(hop, 0, 150, 14, dt);
+        stepSpring(squash, playing ? bass * 0.14 : 0, 190, 13, dt);
+        stepSpring(roll, playing ? grooveDir * mid * 0.12 : 0, 95, 10, dt);
+        stepSpring(yaw, playing ? grooveDir * mid * 0.24 : 0.08, 70, 8.5, dt);
+        stepSpring(sway, playing ? grooveDir * bass * 0.08 : 0, 85, 10, dt);
       }
 
       ctx.clearRect(0, 0, width, height);
 
-      const cx = width * 0.5;
-      const cy = height * 0.5 + (reduced ? 0 : Math.sin(time * 1.1) * 6);
-      const unitScale = Math.min(width, height) * (0.31 + smoothBass * 0.055 + beatPulse * 0.032);
+      const unitScale = Math.min(width, height) * 0.30;
+      const cx = width * 0.5 + sway.pos * unitScale * 0.35;
+      const cy = height * 0.5 + hop.pos * unitScale * 0.18;
 
-      // Ambient crimson haze
-      const hazeR = unitScale * (1.85 + beatPulse * 0.28);
+      const bassPump = 1 + bass * 0.14;
+      const sq = Math.max(-0.22, Math.min(0.28, squash.pos));
+      const scaleX = bassPump * (1 + sq);
+      const scaleY = bassPump / (1 + sq);
+
+      // Tight beat-locked red glow haze
+      const hazeR = unitScale * (1.55 + bass * 0.45 + beatPulse * 0.35);
       const haze = ctx.createRadialGradient(cx, cy, 0, cx, cy, hazeR);
-      haze.addColorStop(0, `rgba(255, 31, 53, ${(0.22 + smoothBass * 0.22 + beatPulse * 0.18).toFixed(3)})`);
-      haze.addColorStop(0.45, "rgba(130, 10, 22, 0.1)");
+      haze.addColorStop(0, `rgba(255, 31, 53, ${(0.18 + bass * 0.38 + beatPulse * 0.3).toFixed(3)})`);
+      haze.addColorStop(0.45, "rgba(130, 10, 22, 0.12)");
       haze.addColorStop(1, "rgba(6, 4, 4, 0)");
       ctx.fillStyle = haze;
       ctx.beginPath();
       ctx.arc(cx, cy, hazeR, 0, Math.PI * 2);
       ctx.fill();
 
-      // Pointer tilt
-      const targetTiltY = hover ? ((pointerX / width) - 0.5) * 1.2 : 0.16;
-      const targetTiltX = hover ? ((pointerY / height) - 0.5) * -0.45 : 0.05;
-      tiltY += (targetTiltY - tiltY) * Math.min(1, dt * 4.5);
-      tiltX += (targetTiltX - tiltX) * Math.min(1, dt * 4.5);
-
-      const yaw = reduced ? 0.2 : tiltY + Math.sin(time * 0.5) * 0.48;
-      const pitch = reduced ? 0.05 : tiltX + Math.cos(time * 0.36) * 0.11;
-      const cosY = Math.cos(yaw);
-      const sinY = Math.sin(yaw);
-      const cosX = Math.cos(pitch);
-      const sinX = Math.sin(pitch);
-
-      // Orbiting FFT-rippled musical dust
+      // Mirrored 16-band circular ASCII equalizer ring
       ctx.save();
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.font = '500 11px ui-monospace, "Cascadia Mono", Consolas, monospace';
-      for (const o of orbiters) {
-        const bandEnergy = Math.max(0, Math.sin(time * 4.2 + o.band * 0.65) * 0.5 + 0.5) * smoothBass;
-        const a = o.angle + (reduced ? 0 : time * o.speed);
-        const rad = unitScale * (o.radius + bandEnergy * 0.36 + beatPulse * 0.1);
-        const ox = cx + Math.cos(a) * rad;
-        const oy = cy + o.yOff * unitScale + Math.sin(a) * unitScale * 0.22;
-        const tw = 0.4 + 0.6 * Math.sin(time * 2.4 + o.phase);
-        ctx.globalAlpha = Math.min(1, 0.18 + tw * 0.34 + bandEnergy * 0.35);
-        ctx.fillStyle = tw > 0.85 || bandEnergy > 0.45 ? "#f3ede6" : "#ff1f35";
-        ctx.fillText(o.ch, ox, oy);
+      const eqBaseRadius = unitScale * (1.28 + bass * 0.1);
+      const eqFont = Math.max(9, Math.round(Math.min(width, height) / 42));
+      ctx.font = `600 ${eqFont}px ui-monospace, "Cascadia Mono", Consolas, monospace`;
+
+      for (let s = 0; s < EQ_SPOKES; s++) {
+        const bIdx = s < 16 ? s : 31 - s;
+        const val = playing ? (bands[bIdx] ?? 0) : 0.04;
+        const angle = (s / EQ_SPOKES) * Math.PI * 2 - Math.PI * 0.5;
+        const dx = Math.cos(angle);
+        const dy = Math.sin(angle);
+        const dots = playing ? 1 + Math.min(4, Math.floor(val * 4.5)) : 1;
+
+        for (let d = 0; d < dots; d++) {
+          const r = eqBaseRadius + d * eqFont * 0.92 + val * unitScale * 0.18;
+          const px = cx + dx * r;
+          const py = cy + dy * r;
+          const ch = d === dots - 1 ? (val > 0.55 ? "*" : "+") : (d === 0 ? ":" : "|");
+          ctx.fillStyle = d === dots - 1 && val > 0.5 ? "#f3ede6" : "#ff1f35";
+          ctx.globalAlpha = Math.min(1, (playing ? 0.24 + val * 0.72 : 0.22) * (1 - d * 0.14));
+          ctx.fillText(ch, px, py);
+        }
       }
       ctx.restore();
 
+      const cosY = Math.cos(Math.max(-0.68, Math.min(0.68, yaw.pos)));
+      const sinY = Math.sin(Math.max(-0.68, Math.min(0.68, yaw.pos)));
+      const pitch = -0.06 + bass * 0.14 + beatPulse * 0.09;
+      const cosX = Math.cos(pitch);
+      const sinX = Math.sin(pitch);
+      const clampedRoll = Math.max(-0.34, Math.min(0.34, roll.pos));
+      const cosZ = Math.cos(clampedRoll);
+      const sinZ = Math.sin(clampedRoll);
+
       const key = activeMode === "auto" ? order[autoIndex] : activeMode;
       const particles = shapeSets[key];
-      const interactRadius = Math.min(width, height) * 0.24;
-      const projected: { x: number; y: number; z: number; scale: number; band: number; p: VizParticle }[] = [];
+      const projected: { x: number; y: number; z: number; scale: number; energy: number; p: VizParticle }[] = [];
 
       for (const p of particles) {
-        const bandVal = Math.max(0, Math.sin(time * 5.0 + p.band * 0.55) * 0.5 + 0.5) * smoothBass;
-        const boost = 1 + bandVal * 0.16 + beatPulse * 0.05;
-        const x1 = p.bx * boost * cosY + p.bz * sinY;
-        const z1 = -p.bx * boost * sinY + p.bz * cosY;
-        const y2 = p.by * boost * cosX - z1 * sinX;
-        const z2 = p.by * boost * sinX + z1 * cosX;
+        const bandVal = playing ? (bands[p.band] ?? 0) : 0;
+        const yNorm = Math.max(0, Math.min(1, (p.by + 1.15) / 2.3));
+        const lowW = Math.max(0, (yNorm - 0.52) / 0.48);
+        const midW = Math.max(0, 1 - Math.abs(yNorm - 0.5) * 2);
+        const highW = Math.max(0, (0.48 - yNorm) / 0.48);
+
+        const headPump = 1 + lowW * (bass * 0.28 + bandVal * 0.18);
+        const stemBend = midW * grooveDir * (mid * 0.14 + Math.sin(time * 8 + p.by * 2.5) * mid * 0.08);
+        const topFlare = 1 + highW * (high * 0.22 + bandVal * 0.15);
+
+        const bx = p.bx * scaleX * headPump * topFlare + stemBend;
+        const by = p.by * scaleY * (1 + highW * high * 0.06);
+        const bz = p.bz * (1 + bandVal * 0.22);
+
+        const x1 = bx * cosY + bz * sinY;
+        const z1 = -bx * sinY + bz * cosY;
+        const y2 = by * cosX - z1 * sinX;
+        const z2 = by * sinX + z1 * cosX;
+        const xr = x1 * cosZ - y2 * sinZ;
+        const yr = x1 * sinZ + y2 * cosZ;
 
         const persp = 3.2 / (3.2 - z2);
-        const sx = cx + x1 * unitScale * persp;
-        const sy = cy + y2 * unitScale * persp;
-
-        if (!reduced) {
-          const dx = sx + p.ox - pointerX;
-          const dy = sy + p.oy - pointerY;
-          const dist = Math.hypot(dx, dy);
-          if (hover && dist < interactRadius && dist > 1) {
-            const force = (1 - dist / interactRadius) * 230;
-            p.vx += (dx / dist) * force * dt * 7;
-            p.vy += (dy / dist) * force * dt * 7;
-          }
-          p.vx += -p.ox * 28 * dt;
-          p.vy += -p.oy * 28 * dt;
-          const damp = Math.pow(0.06, dt);
-          p.vx *= damp;
-          p.vy *= damp;
-          p.ox += p.vx * dt;
-          p.oy += p.vy * dt;
-        }
-
-        projected.push({ x: sx + p.ox, y: sy + p.oy, z: z2, scale: persp, band: bandVal, p });
+        const energy = Math.min(1.5, lowW * bass + midW * mid + highW * high + bandVal * 0.45);
+        projected.push({
+          x: cx + xr * unitScale * persp,
+          y: cy + yr * unitScale * persp,
+          z: z2,
+          scale: persp,
+          energy,
+          p
+        });
       }
 
       projected.sort((a, b) => a.z - b.z);
@@ -491,65 +458,39 @@ export function mountAsciiVisualizerSection(): AsciiVisualizerSectionController 
       ctx.save();
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      const sf = Math.max(0.72, Math.min(1.12, width / 430));
+      const sf = Math.max(0.74, Math.min(1.12, width / 430));
 
       for (const item of projected) {
         const { p } = item;
         const depthNorm = Math.max(0, Math.min(1, (item.z + 0.65) / 1.3));
-        const twinkle = 0.5 + 0.5 * Math.sin(time * 3.1 + p.glitterPhase);
-        const isGlitter = p.tier === "rim" && (twinkle > 0.85 || beatPulse > 0.55);
-        const fontSize = Math.max(8, Math.round(p.size * item.scale * sf * (1 + item.band * 0.16)));
+        const beatFlash = p.tier === "rim" && (beatPulse > 0.48 || item.energy > 0.78);
+        const fontSize = Math.max(8, Math.round(p.size * item.scale * sf * (1 + item.energy * 0.18)));
+        ctx.font = `${beatFlash ? 700 : 500} ${fontSize}px ui-monospace, "Cascadia Mono", Consolas, monospace`;
 
-        ctx.font = `${isGlitter ? 700 : 500} ${fontSize}px ui-monospace, "Cascadia Mono", Consolas, monospace`;
-
-        if (isGlitter) {
+        if (beatFlash) {
           ctx.fillStyle = "#f3ede6";
           ctx.shadowColor = "#ff1f35";
           ctx.shadowBlur = 12;
           ctx.globalAlpha = 0.98;
         } else if (p.tier === "core") {
-          ctx.fillStyle = depthNorm > 0.54 ? "#ff1f35" : "#a80d1e";
+          ctx.fillStyle = depthNorm > 0.5 ? "#ff1f35" : "#a80d1e";
           ctx.shadowColor = "#ff1f35";
-          ctx.shadowBlur = depthNorm > 0.58 ? 8 : 0;
-          ctx.globalAlpha = Math.min(1, 0.56 + depthNorm * 0.42 + item.band * 0.1);
+          ctx.shadowBlur = depthNorm > 0.54 ? 8 : 0;
+          ctx.globalAlpha = Math.min(1, 0.58 + depthNorm * 0.4 + item.energy * 0.12);
         } else if (p.tier === "rim") {
-          ctx.fillStyle = depthNorm > 0.52 ? "#f3ede6" : "#ff4456";
+          ctx.fillStyle = depthNorm > 0.46 ? "#f3ede6" : "#ff4456";
           ctx.shadowColor = "#ff1f35";
           ctx.shadowBlur = 6;
-          ctx.globalAlpha = Math.min(1, 0.48 + depthNorm * 0.48 + item.band * 0.1);
+          ctx.globalAlpha = Math.min(1, 0.5 + depthNorm * 0.46 + item.energy * 0.12);
         } else {
           ctx.fillStyle = "#6e0a15";
           ctx.shadowBlur = 0;
-          ctx.globalAlpha = 0.28 + depthNorm * 0.34;
+          ctx.globalAlpha = 0.3 + depthNorm * 0.34;
         }
 
         ctx.fillText(p.ch, item.x, item.y);
       }
       ctx.restore();
-
-      // Beat & click glitter bursts
-      for (let i = sparks.length - 1; i >= 0; i--) {
-        const s = sparks[i];
-        s.life -= dt * 1.4;
-        if (s.life <= 0) {
-          sparks.splice(i, 1);
-          continue;
-        }
-        s.x += s.vx * dt;
-        s.y += s.vy * dt;
-        s.vx *= Math.pow(0.24, dt);
-        s.vy += 38 * dt;
-
-        ctx.save();
-        ctx.globalAlpha = s.life;
-        ctx.fillStyle = s.white ? "#f3ede6" : "#ff1f35";
-        ctx.shadowColor = "#ff1f35";
-        ctx.shadowBlur = 10;
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, s.size * (0.35 + s.life * 0.65), 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
     }
   };
 }

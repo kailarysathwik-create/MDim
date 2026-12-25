@@ -1,7 +1,10 @@
 export interface AudioSample {
   bass: number;
+  mid: number;
+  high: number;
   beat: boolean;
   playing: boolean;
+  bands: number[];
 }
 
 /**
@@ -17,6 +20,9 @@ export class DemoAudioEngine {
   private step = 0;
   private playing = false;
   private smoothBass = 0;
+  private smoothMid = 0;
+  private smoothHigh = 0;
+  private bands: number[] = new Array(16).fill(0);
   private lastBeatAt = 0;
 
   public get isPlaying(): boolean {
@@ -51,21 +57,64 @@ export class DemoAudioEngine {
 
   public sample(): AudioSample {
     if (!this.playing || !this.analyser) {
-      this.smoothBass *= 0.9;
-      return { bass: this.smoothBass, beat: false, playing: false };
+      this.smoothBass *= 0.88;
+      this.smoothMid *= 0.86;
+      this.smoothHigh *= 0.84;
+      for (let i = 0; i < 16; i++) this.bands[i] *= 0.86;
+      return {
+        bass: this.smoothBass,
+        mid: this.smoothMid,
+        high: this.smoothHigh,
+        beat: false,
+        playing: false,
+        bands: this.bands
+      };
     }
 
     this.analyser.getByteFrequencyData(this.freqBuf);
+
+    // 16 quasi-log bands spanning sub-bass -> air highs
+    const ranges: [number, number][] = [
+      [0, 1], [1, 2], [2, 3], [3, 4],
+      [4, 6], [6, 8], [8, 10], [10, 13],
+      [13, 17], [17, 22], [22, 28], [28, 36],
+      [36, 46], [46, 58], [58, 76], [76, 108]
+    ];
+    for (let b = 0; b < 16; b++) {
+      const [s, e] = ranges[b];
+      let sum = 0;
+      for (let i = s; i < e; i++) sum += this.freqBuf[i];
+      const v = Math.min(1, sum / Math.max(1, (e - s) * 215));
+      this.bands[b] += (v - this.bands[b]) * (v > this.bands[b] ? 0.45 : 0.22);
+    }
+
     let low = 0;
-    for (let i = 0; i < 6; i++) low += this.freqBuf[i];
-    const norm = Math.min(1, low / (6 * 225));
-    const prev = this.smoothBass;
-    this.smoothBass += (norm - this.smoothBass) * 0.34;
+    for (let i = 0; i < 5; i++) low += this.freqBuf[i];
+    const bassNorm = Math.min(1, low / (5 * 215));
+    const prevBass = this.smoothBass;
+    this.smoothBass += (bassNorm - this.smoothBass) * 0.42;
+
+    let midSum = 0;
+    for (let i = 5; i < 24; i++) midSum += this.freqBuf[i];
+    const midNorm = Math.min(1, midSum / (19 * 175));
+    this.smoothMid += (midNorm - this.smoothMid) * 0.36;
+
+    let highSum = 0;
+    for (let i = 24; i < 72; i++) highSum += this.freqBuf[i];
+    const highNorm = Math.min(1, highSum / (48 * 145));
+    this.smoothHigh += (highNorm - this.smoothHigh) * 0.44;
 
     const now = performance.now();
-    const beat = norm > 0.62 && norm - prev > 0.12 && now - this.lastBeatAt > 260;
+    const beat = bassNorm > 0.56 && bassNorm - prevBass > 0.11 && now - this.lastBeatAt > 250;
     if (beat) this.lastBeatAt = now;
-    return { bass: this.smoothBass, beat, playing: true };
+    return {
+      bass: this.smoothBass,
+      mid: this.smoothMid,
+      high: this.smoothHigh,
+      beat,
+      playing: true,
+      bands: this.bands
+    };
   }
 
   private init(): void {

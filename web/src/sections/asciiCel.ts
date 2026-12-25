@@ -274,6 +274,6 @@ export function mountAsciiCel(): AsciiCelController {
     drawCelWord(word, snap, disperse, fontSize);
   };
 
-  render(0.016, { bass: 0, beat: false, playing: false });
+  render(0.016, { bass: 0, mid: 0, high: 0, beat: false, playing: false, bands: [] });
   return { update: render };
 }

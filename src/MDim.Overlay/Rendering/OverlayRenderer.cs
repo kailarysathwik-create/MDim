@@ -29,6 +29,10 @@ public sealed class OverlayRenderState
     public int TrackGeneration { get; set; }
     public bool ShowObjects { get; set; } = true;
     public float ObjectIntensity { get; set; } = 0.7f;
+    public AsciiElementPlacement AsciiElementPlacement { get; set; } = AsciiElementPlacement.BehindLyrics;
+    public AsciiElementShape AsciiElementShape { get; set; } = AsciiElementShape.TrebleClef;
+    public float AsciiElementIntensity { get; set; } = 0.72f;
+    public float AsciiElementSizeScale { get; set; } = 1.0f;
     public float LyricVerticalPosition { get; set; } = -0.16f;
     public float LyricSizeScale { get; set; } = 1.18f;
     public MotionIntensity MotionIntensity { get; set; } = MotionIntensity.Calm;
@@ -63,6 +67,7 @@ public sealed class OverlayRenderer : IDisposable
     private readonly IAudioAnalyzer? _audioAnalyzer;
     private readonly LyricObjectMatcher _objectMatcher = LyricObjectMatcher.LoadOrCreateDefault();
     private readonly LyricObjectsRenderer _objectsRenderer = new();
+    private readonly AsciiElementVisualizerRenderer _asciiVisualizer = new();
     private readonly AlbumArtRenderer _albumArtRenderer = new();
     private readonly Lock _stateLock = new();
     private readonly ManualResetEventSlim _wakeSignal = new(true);
@@ -374,7 +379,14 @@ public sealed class OverlayRenderer : IDisposable
                 SongTempoFactor: TextMotionHelper.EstimateTempoFactor(currentLine),
                 LyricOpacity: _lyricVisibility,
                 VisualTheme: snap.VisualTheme,
-                NightModeActive: snap.NightModeActive);
+                NightModeActive: snap.NightModeActive,
+                MidLevel: audio.MidLevel,
+                HighLevel: audio.HighLevel,
+                AsciiElementPlacement: snap.AsciiElementPlacement,
+                AsciiElementShape: snap.AsciiElementShape,
+                AsciiElementIntensity: snap.AsciiElementIntensity,
+                AsciiElementSizeScale: snap.AsciiElementSizeScale,
+                TrackGeneration: snap.TrackGeneration);
 
             var frameSw = Stopwatch.StartNew();
 
@@ -402,7 +414,19 @@ public sealed class OverlayRenderer : IDisposable
             var ctx = new D2DRenderContext(_host.Context, _host.DWrite, _glyphAtlas, _bundledFonts, frame);
 
             var activeLight = snap.ShowGlow ? _registry.GetLight(snap.LightStyleId) as ID2DLightStyle : null;
-            bool drawLyricsNow = snap.ShowLyrics && _lyricVisibility > 0.005f && !showAlbumArtFallback;
+            bool isHeroVisualizer = snap.ShowLyrics &&
+                                    _lyricVisibility > 0.005f &&
+                                    snap.AsciiElementPlacement == AsciiElementPlacement.VisualizerOnly;
+            bool isFallbackVisualizer = snap.ShowLyrics &&
+                                        _lyricVisibility > 0.005f &&
+                                        !hasRealSyncedLyrics &&
+                                        snap.HasActiveTrack &&
+                                        snap.AsciiElementPlacement == AsciiElementPlacement.NoLyricsFallback;
+            bool isBehindVisualizer = snap.ShowLyrics &&
+                                      _lyricVisibility > 0.005f &&
+                                      snap.AsciiElementPlacement == AsciiElementPlacement.BehindLyrics;
+
+            bool drawLyricsNow = snap.ShowLyrics && _lyricVisibility > 0.005f && !showAlbumArtFallback && !isHeroVisualizer && !isFallbackVisualizer;
             var activeLyric = drawLyricsNow ? _registry.GetLyric(snap.LyricStyleId) as ID2DLyricStyle : null;
             float lyricCenterY = frame.WorkAreaCenterY + frame.LyricVerticalPosition * (logicalH * 0.34f);
 
@@ -415,8 +439,16 @@ public sealed class OverlayRenderer : IDisposable
             // Edge glow renders directly to the swapchain backbuffer so it is NEVER distorted.
             activeLight?.Render(in ctx);
 
-            if (showAlbumArtFallback)
+            if (isHeroVisualizer || isFallbackVisualizer)
             {
+                _albumArtRenderer.Render(in ctx, snap.AlbumArtBytes, snap.TrackTitle, snap.TrackArtist, false);
+                _asciiVisualizer.Render(in ctx, heroMode: true);
+                _host.EndDrawAndPresent(syncInterval: 1);
+            }
+            else if (showAlbumArtFallback)
+            {
+                if (isBehindVisualizer)
+                    _asciiVisualizer.Render(in ctx, heroMode: false);
                 _albumArtRenderer.Render(in ctx, snap.AlbumArtBytes, snap.TrackTitle, snap.TrackArtist, snap.IsActive);
                 _host.EndDrawAndPresent(syncInterval: 1);
             }
@@ -424,6 +456,8 @@ public sealed class OverlayRenderer : IDisposable
                      _fisheye is not null && _fisheye.EnsureTargets() && _fisheye.LayerBitmap is not null)
             {
                 _albumArtRenderer.Render(in ctx, snap.AlbumArtBytes, snap.TrackTitle, snap.TrackArtist, false);
+                if (isBehindVisualizer)
+                    _asciiVisualizer.Render(in ctx, heroMode: false);
                 _host.EndDrawOnly();
 
                 _host.Context.Target = _fisheye!.LayerBitmap;
@@ -445,6 +479,8 @@ public sealed class OverlayRenderer : IDisposable
             else
             {
                 _albumArtRenderer.Render(in ctx, snap.AlbumArtBytes, snap.TrackTitle, snap.TrackArtist, false);
+                if (isBehindVisualizer)
+                    _asciiVisualizer.Render(in ctx, heroMode: false);
                 if (snap.ShowObjects && activeLyric is not null)
                     _objectsRenderer.Render(in ctx, activeLyric.PreferredObjectMode, 0f);
                 activeLyric?.Render(in ctx);
@@ -527,6 +563,7 @@ public sealed class OverlayRenderer : IDisposable
         _stopRequested = true;
         _wakeSignal.Set();
         _renderThread?.Join(TimeSpan.FromSeconds(2));
+        _asciiVisualizer.Dispose();
         _wakeSignal.Dispose();
     }
 }

@@ -41,6 +41,9 @@ public sealed class AppController : IDisposable
 
     private readonly LyricDocument _demoLyrics = DemoTrackProvider.CreateDemoLyrics();
     private readonly Stopwatch _demoClock = Stopwatch.StartNew();
+    private readonly Lock _saveLock = new();
+    private Timer? _saveDebounceTimer;
+    private bool _settingsDirty;
 
     private string? _lastTrackKey;
     private int _trackGeneration;
@@ -96,13 +99,41 @@ public sealed class AppController : IDisposable
         RaiseStatus();
     }
 
-    public void UpdateSettings(Action<AppSettings> mutate)
+    public void UpdateSettings(Action<AppSettings> mutate, bool notifyViewModel = true, bool updateStatus = true)
     {
         mutate(Settings);
-        _settingsStore.Save(Settings);
+        ScheduleSave();
         ApplyStateToRenderer();
-        SettingsChanged?.Invoke(this, EventArgs.Empty);
-        RaiseStatus();
+        if (notifyViewModel)
+            SettingsChanged?.Invoke(this, EventArgs.Empty);
+        if (updateStatus)
+            RaiseStatus();
+    }
+
+    private void ScheduleSave()
+    {
+        lock (_saveLock)
+        {
+            _settingsDirty = true;
+            _saveDebounceTimer ??= new Timer(_ => FlushSettingsSave(), null, 300, Timeout.Infinite);
+            _saveDebounceTimer.Change(300, Timeout.Infinite);
+        }
+    }
+
+    private void FlushSettingsSave()
+    {
+        bool shouldSave;
+        lock (_saveLock)
+        {
+            shouldSave = _settingsDirty;
+            _settingsDirty = false;
+        }
+
+        if (shouldSave)
+        {
+            try { _settingsStore.Save(Settings); }
+            catch { }
+        }
     }
 
     public void SelectMonitor(int index, string? deviceName = null)
@@ -269,6 +300,10 @@ public sealed class AppController : IDisposable
             s.TrackGeneration = _trackGeneration;
             s.ShowObjects = Settings.ShowObjects;
             s.ObjectIntensity = Settings.ObjectIntensity;
+            s.AsciiElementPlacement = Settings.AsciiElementPlacement;
+            s.AsciiElementShape = Settings.AsciiElementShape;
+            s.AsciiElementIntensity = Settings.AsciiElementIntensity;
+            s.AsciiElementSizeScale = Settings.AsciiElementSizeScale;
             s.LightStyleId = Settings.LightStyleId;
             s.LyricStyleId = Settings.LyricStyleId;
             s.Thickness = Settings.Thickness;
@@ -352,6 +387,12 @@ public sealed class AppController : IDisposable
 
         _disposed = true;
         _cts.Cancel();
+        lock (_saveLock)
+        {
+            _saveDebounceTimer?.Dispose();
+            _saveDebounceTimer = null;
+        }
+        FlushSettingsSave();
         _hotkeys.HotkeyPressed -= OnHotkeyPressed;
         _media.TrackChanged -= OnTrackChanged;
         _hotkeys.Dispose();

@@ -115,4 +115,32 @@ public sealed class ConfigStoreTests
             if (File.Exists(tempPath)) File.Delete(tempPath);
         }
     }
+
+    [Fact]
+    public void SettingsStore_RoundTripsAsciiElementVisualizerOptions()
+    {
+        string tempPath = Path.Combine(Path.GetTempPath(), $"mdim-ascii-{Guid.NewGuid():N}.json");
+        try
+        {
+            var store = new SettingsStore(tempPath);
+            var settings = new AppSettings
+            {
+                AsciiElementPlacement = AsciiElementPlacement.VisualizerOnly,
+                AsciiElementShape = AsciiElementShape.AutoCycle,
+                AsciiElementIntensity = 0.85f,
+                AsciiElementSizeScale = 1.25f
+            };
+            store.Save(settings);
+
+            var loaded = store.Load();
+            Assert.Equal(AsciiElementPlacement.VisualizerOnly, loaded.AsciiElementPlacement);
+            Assert.Equal(AsciiElementShape.AutoCycle, loaded.AsciiElementShape);
+            Assert.Equal(0.85f, loaded.AsciiElementIntensity, 3);
+            Assert.Equal(1.25f, loaded.AsciiElementSizeScale, 3);
+        }
+        finally
+        {
+            if (File.Exists(tempPath)) File.Delete(tempPath);
+        }
+    }
 }

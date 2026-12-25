@@ -20,6 +20,20 @@ public sealed partial class SettingsViewModel : ObservableObject
     public ObservableCollection<MonitorDescriptor> Monitors { get; } = [];
     public IReadOnlyList<MotionIntensity> MotionOptions { get; } = [MotionIntensity.Off, MotionIntensity.Calm, MotionIntensity.Lively];
     public IReadOnlyList<VisualTheme> ThemeOptions { get; } = [VisualTheme.Cel, VisualTheme.Neon];
+    public IReadOnlyList<EnumChoice<AsciiElementPlacement>> AsciiPlacementOptions { get; } =
+    [
+        new(AsciiElementPlacement.Off, "Off"),
+        new(AsciiElementPlacement.BehindLyrics, "Behind Lyrics"),
+        new(AsciiElementPlacement.VisualizerOnly, "Visualizer Only"),
+        new(AsciiElementPlacement.NoLyricsFallback, "No-Lyrics Fallback")
+    ];
+    public IReadOnlyList<EnumChoice<AsciiElementShape>> AsciiShapeOptions { get; } =
+    [
+        new(AsciiElementShape.TrebleClef, "Treble Clef"),
+        new(AsciiElementShape.EighthNote, "Eighth Note"),
+        new(AsciiElementShape.BeamedNotes, "Beamed Notes"),
+        new(AsciiElementShape.AutoCycle, "Auto-Cycle")
+    ];
     public IReadOnlyList<string> PresetNames { get; } = PalettePresets.All.Keys.Where(k => !k.StartsWith("From ", StringComparison.OrdinalIgnoreCase)).ToList();
 
     [ObservableProperty] private bool _showGlow;
@@ -33,6 +47,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private int _syncOffsetMs;
     [ObservableProperty] private bool _showObjects;
     [ObservableProperty] private float _objectIntensity;
+    [ObservableProperty] private AsciiElementPlacement _asciiElementPlacement;
+    [ObservableProperty] private AsciiElementShape _asciiElementShape;
+    [ObservableProperty] private float _asciiElementIntensity;
+    [ObservableProperty] private float _asciiElementSizeScale;
     [ObservableProperty] private string _selectedLightStyleId = "flow";
     [ObservableProperty] private string _selectedLyricStyleId = "big-line";
     [ObservableProperty] private MonitorDescriptor? _selectedMonitor;
@@ -123,6 +141,10 @@ public sealed partial class SettingsViewModel : ObservableObject
             SyncOffsetMs = s.SyncOffsetMs;
             ShowObjects = s.ShowObjects;
             ObjectIntensity = s.ObjectIntensity;
+            AsciiElementPlacement = s.AsciiElementPlacement;
+            AsciiElementShape = s.AsciiElementShape;
+            AsciiElementIntensity = s.AsciiElementIntensity;
+            AsciiElementSizeScale = s.AsciiElementSizeScale;
             SelectedLightStyleId = s.LightStyleId;
             SelectedLyricStyleId = s.LyricStyleId;
             SelectedMonitor = Monitors.FirstOrDefault(m => m.Index == s.MonitorIndex) ?? Monitors.FirstOrDefault();
@@ -158,32 +180,36 @@ public sealed partial class SettingsViewModel : ObservableObject
         Swatch2 = ToBrush(snap.Color2);
     }
 
-    partial void OnShowGlowChanged(bool value) { if (!_syncing) _controller.UpdateSettings(s => s.ShowGlow = value); }
-    partial void OnShowLyricsChanged(bool value) { if (!_syncing) _controller.UpdateSettings(s => s.ShowLyrics = value); }
-    partial void OnAlbumArtFallbackWhenUnsyncedChanged(bool value) { if (!_syncing) _controller.UpdateSettings(s => s.AlbumArtFallbackWhenUnsynced = value); }
-    partial void OnLyricsOnDesktopOnlyChanged(bool value) { if (!_syncing) _controller.UpdateSettings(s => s.LyricsOnDesktopOnly = value); }
-    partial void OnFocusDimEnabledChanged(bool value) { if (!_syncing) _controller.UpdateSettings(s => s.FocusDimEnabled = value); }
-    partial void OnFocusDimIntensityChanged(float value) { if (!_syncing) _controller.UpdateSettings(s => s.FocusDimIntensity = value); }
-    partial void OnFisheyeEnabledChanged(bool value) { if (!_syncing) _controller.UpdateSettings(s => s.FisheyeEnabled = value); }
-    partial void OnFisheyeStrengthChanged(float value) { if (!_syncing) _controller.UpdateSettings(s => s.FisheyeStrength = value); }
-    partial void OnSyncOffsetMsChanged(int value) { if (!_syncing) _controller.UpdateSettings(s => s.SyncOffsetMs = value); }
-    partial void OnShowObjectsChanged(bool value) { if (!_syncing) _controller.UpdateSettings(s => s.ShowObjects = value); }
-    partial void OnObjectIntensityChanged(float value) { if (!_syncing) _controller.UpdateSettings(s => s.ObjectIntensity = value); }
-    partial void OnSelectedLightStyleIdChanged(string value) { if (!_syncing && !string.IsNullOrEmpty(value)) _controller.UpdateSettings(s => s.LightStyleId = value); }
-    partial void OnSelectedLyricStyleIdChanged(string value) { if (!_syncing && !string.IsNullOrEmpty(value)) _controller.UpdateSettings(s => s.LyricStyleId = value); }
+    partial void OnShowGlowChanged(bool value) { if (!_syncing) _controller.UpdateSettings(s => s.ShowGlow = value, notifyViewModel: false, updateStatus: false); }
+    partial void OnShowLyricsChanged(bool value) { if (!_syncing) _controller.UpdateSettings(s => s.ShowLyrics = value, notifyViewModel: false, updateStatus: false); }
+    partial void OnAlbumArtFallbackWhenUnsyncedChanged(bool value) { if (!_syncing) _controller.UpdateSettings(s => s.AlbumArtFallbackWhenUnsynced = value, notifyViewModel: false); }
+    partial void OnLyricsOnDesktopOnlyChanged(bool value) { if (!_syncing) _controller.UpdateSettings(s => s.LyricsOnDesktopOnly = value, notifyViewModel: false, updateStatus: false); }
+    partial void OnFocusDimEnabledChanged(bool value) { if (!_syncing) _controller.UpdateSettings(s => s.FocusDimEnabled = value, notifyViewModel: false, updateStatus: false); }
+    partial void OnFocusDimIntensityChanged(float value) { if (!_syncing) _controller.UpdateSettings(s => s.FocusDimIntensity = value, notifyViewModel: false, updateStatus: false); }
+    partial void OnFisheyeEnabledChanged(bool value) { if (!_syncing) _controller.UpdateSettings(s => s.FisheyeEnabled = value, notifyViewModel: false, updateStatus: false); }
+    partial void OnFisheyeStrengthChanged(float value) { if (!_syncing) _controller.UpdateSettings(s => s.FisheyeStrength = value, notifyViewModel: false, updateStatus: false); }
+    partial void OnSyncOffsetMsChanged(int value) { if (!_syncing) _controller.UpdateSettings(s => s.SyncOffsetMs = value, notifyViewModel: false, updateStatus: false); }
+    partial void OnShowObjectsChanged(bool value) { if (!_syncing) _controller.UpdateSettings(s => s.ShowObjects = value, notifyViewModel: false, updateStatus: false); }
+    partial void OnObjectIntensityChanged(float value) { if (!_syncing) _controller.UpdateSettings(s => s.ObjectIntensity = value, notifyViewModel: false, updateStatus: false); }
+    partial void OnAsciiElementPlacementChanged(AsciiElementPlacement value) { if (!_syncing) _controller.UpdateSettings(s => s.AsciiElementPlacement = value, notifyViewModel: false, updateStatus: false); }
+    partial void OnAsciiElementShapeChanged(AsciiElementShape value) { if (!_syncing) _controller.UpdateSettings(s => s.AsciiElementShape = value, notifyViewModel: false, updateStatus: false); }
+    partial void OnAsciiElementIntensityChanged(float value) { if (!_syncing) _controller.UpdateSettings(s => s.AsciiElementIntensity = value, notifyViewModel: false, updateStatus: false); }
+    partial void OnAsciiElementSizeScaleChanged(float value) { if (!_syncing) _controller.UpdateSettings(s => s.AsciiElementSizeScale = value, notifyViewModel: false, updateStatus: false); }
+    partial void OnSelectedLightStyleIdChanged(string value) { if (!_syncing && !string.IsNullOrEmpty(value)) _controller.UpdateSettings(s => s.LightStyleId = value, notifyViewModel: false, updateStatus: false); }
+    partial void OnSelectedLyricStyleIdChanged(string value) { if (!_syncing && !string.IsNullOrEmpty(value)) _controller.UpdateSettings(s => s.LyricStyleId = value, notifyViewModel: false, updateStatus: false); }
     partial void OnSelectedMonitorChanged(MonitorDescriptor? value) { if (!_syncing && value is not null) _controller.SelectMonitor(value.Index, value.DeviceName); }
-    partial void OnThicknessChanged(float value) { if (!_syncing) _controller.UpdateSettings(s => s.Thickness = value); }
-    partial void OnBrightnessChanged(float value) { if (!_syncing) _controller.UpdateSettings(s => s.Brightness = value); }
-    partial void OnSpeedChanged(float value) { if (!_syncing) _controller.UpdateSettings(s => s.Speed = value); }
-    partial void OnNightModeGlowScaleChanged(float value) { if (!_syncing) _controller.UpdateSettings(s => s.NightModeGlowScale = value); }
-    partial void OnUseAlbumColorsChanged(bool value) { if (!_syncing) _controller.UpdateSettings(s => s.UseAlbumColors = value); }
-    partial void OnManualColor0Changed(string value) { if (!_syncing && RgbColor.TryParseHex(value, out _)) _controller.UpdateSettings(s => s.ManualColor0 = value); }
-    partial void OnManualColor1Changed(string value) { if (!_syncing && RgbColor.TryParseHex(value, out _)) _controller.UpdateSettings(s => s.ManualColor1 = value); }
-    partial void OnManualColor2Changed(string value) { if (!_syncing && RgbColor.TryParseHex(value, out _)) _controller.UpdateSettings(s => s.ManualColor2 = value); }
-    partial void OnLyricVerticalPositionChanged(float value) { if (!_syncing) _controller.UpdateSettings(s => s.LyricVerticalPosition = value); }
-    partial void OnLyricSizeScaleChanged(float value) { if (!_syncing) _controller.UpdateSettings(s => s.LyricSizeScale = value); }
-    partial void OnMotionIntensityChanged(MotionIntensity value) { if (!_syncing) _controller.UpdateSettings(s => s.MotionIntensity = value); }
-    partial void OnVisualThemeChanged(VisualTheme value) { if (!_syncing) _controller.UpdateSettings(s => s.VisualTheme = value); }
+    partial void OnThicknessChanged(float value) { if (!_syncing) _controller.UpdateSettings(s => s.Thickness = value, notifyViewModel: false, updateStatus: false); }
+    partial void OnBrightnessChanged(float value) { if (!_syncing) _controller.UpdateSettings(s => s.Brightness = value, notifyViewModel: false, updateStatus: false); }
+    partial void OnSpeedChanged(float value) { if (!_syncing) _controller.UpdateSettings(s => s.Speed = value, notifyViewModel: false, updateStatus: false); }
+    partial void OnNightModeGlowScaleChanged(float value) { if (!_syncing) _controller.UpdateSettings(s => s.NightModeGlowScale = value, notifyViewModel: false, updateStatus: false); }
+    partial void OnUseAlbumColorsChanged(bool value) { if (!_syncing) _controller.UpdateSettings(s => s.UseAlbumColors = value, notifyViewModel: false); }
+    partial void OnManualColor0Changed(string value) { if (!_syncing && RgbColor.TryParseHex(value, out _)) _controller.UpdateSettings(s => s.ManualColor0 = value, notifyViewModel: false); }
+    partial void OnManualColor1Changed(string value) { if (!_syncing && RgbColor.TryParseHex(value, out _)) _controller.UpdateSettings(s => s.ManualColor1 = value, notifyViewModel: false); }
+    partial void OnManualColor2Changed(string value) { if (!_syncing && RgbColor.TryParseHex(value, out _)) _controller.UpdateSettings(s => s.ManualColor2 = value, notifyViewModel: false); }
+    partial void OnLyricVerticalPositionChanged(float value) { if (!_syncing) _controller.UpdateSettings(s => s.LyricVerticalPosition = value, notifyViewModel: false, updateStatus: false); }
+    partial void OnLyricSizeScaleChanged(float value) { if (!_syncing) _controller.UpdateSettings(s => s.LyricSizeScale = value, notifyViewModel: false, updateStatus: false); }
+    partial void OnMotionIntensityChanged(MotionIntensity value) { if (!_syncing) _controller.UpdateSettings(s => s.MotionIntensity = value, notifyViewModel: false, updateStatus: false); }
+    partial void OnVisualThemeChanged(VisualTheme value) { if (!_syncing) _controller.UpdateSettings(s => s.VisualTheme = value, notifyViewModel: false, updateStatus: false); }
     partial void OnPreviewModeChanged(bool value) { if (!_syncing) _controller.SetPreviewMode(value); }
 
     partial void OnStartWithWindowsChanged(bool value)
@@ -251,8 +277,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             0 => ("Welcome to MDim",
                   "Play music on Spotify, Apple Music, or any Windows player. MDim lights up your screen edges with album colors and shows live synced lyrics — or glowing album art when a track has no synced lyrics."),
-            1 => ("Styles & Cel / Neon Theme",
-                  "Pick your Light Style (Flow, ASCII Edge, Pulse, Ripple) and Lyric Style (Big Line, ASCII Rain, Fisheye, Bubbles). Switch between crisp 3-tone Cel-shaded and glowing Neon anytime."),
+            1 => ("Styles & 3D ASCII Visualizer",
+                  "Pick your Light Style and Lyric Style, switch between Cel-shaded and Neon, or turn on the new 3D ASCII Element Visualizer (Treble Clef, Eighth Note, Beamed Notes, or Auto-Cycle) pulsing live with the music."),
             2 => ("Position, Size & Sync",
                   "Use Text Size and Vertical Position to place lyrics where you like. If lyrics feel slightly early or late, nudge timing by ±100 ms with the Sync Offset buttons or Alt+D+Left/Right."),
             _ => ("Night Mode & System Tray",
@@ -301,3 +327,5 @@ public sealed partial class SettingsViewModel : ObservableObject
         return b;
     }
 }
+
+public sealed record EnumChoice<T>(T Value, string Label) where T : struct, Enum;

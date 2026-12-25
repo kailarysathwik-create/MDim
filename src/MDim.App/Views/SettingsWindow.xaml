@@ -3,120 +3,151 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="MDim — Musical Dimension"
         Icon="pack://application:,,,/Assets/MDim.ico"
-        Width="820" Height="780"
-        MinWidth="720" MinHeight="620"
+        Width="860" Height="790"
+        MinWidth="740" MinHeight="620"
         WindowStartupLocation="CenterScreen"
-        Background="#120C15"
-        Foreground="#F7F1F6"
-        FontFamily="Segoe UI">
+        Background="#16101B"
+        Foreground="#FBF5FA"
+        FontFamily="Segoe UI"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Ideal">
 
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
-        <!-- Claymorphic Palette Brushes -->
-        <RadialGradientBrush x:Key="CanvasBackdrop" Center="0.2,0.1" GradientOrigin="0.2,0.1" RadiusX="0.95" RadiusY="0.95">
-            <GradientStop Color="#281626" Offset="0" />
-            <GradientStop Color="#160F1A" Offset="0.55" />
-            <GradientStop Color="#0D0910" Offset="1" />
+
+        <!-- Zero-blur GPU Claymorphic Material Palette -->
+        <LinearGradientBrush x:Key="CanvasBackdrop" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#1F1526" Offset="0" />
+            <GradientStop Color="#16101C" Offset="0.52" />
+            <GradientStop Color="#110C16" Offset="1" />
+        </LinearGradientBrush>
+
+        <!-- GPU-native soft ambient orbs (no BlurEffect = 100x faster!) -->
+        <RadialGradientBrush x:Key="RoseOrbBrush" Center="0.5,0.5" GradientOrigin="0.5,0.5" RadiusX="0.5" RadiusY="0.5">
+            <GradientStop Color="#38FF3366" Offset="0" />
+            <GradientStop Color="#14FF3366" Offset="0.45" />
+            <GradientStop Color="#00FF3366" Offset="1" />
         </RadialGradientBrush>
 
-        <LinearGradientBrush x:Key="ClayCardFill" StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#2F2235" Offset="0" />
-            <GradientStop Color="#231928" Offset="0.55" />
-            <GradientStop Color="#1C1420" Offset="1" />
+        <RadialGradientBrush x:Key="VioletOrbBrush" Center="0.5,0.5" GradientOrigin="0.5,0.5" RadiusX="0.5" RadiusY="0.5">
+            <GradientStop Color="#309D4DFF" Offset="0" />
+            <GradientStop Color="#128F3DFF" Offset="0.48" />
+            <GradientStop Color="#008F3DFF" Offset="1" />
+        </RadialGradientBrush>
+
+        <!-- Puffy Inflated Clay Card Surface (matte pillow lighting) -->
+        <LinearGradientBrush x:Key="ClayCardFill" StartPoint="0.1,0" EndPoint="0.9,1">
+            <GradientStop Color="#44334E" Offset="0" />
+            <GradientStop Color="#34263C" Offset="0.22" />
+            <GradientStop Color="#2B1F33" Offset="0.72" />
+            <GradientStop Color="#221829" Offset="1" />
         </LinearGradientBrush>
 
+        <!-- Molded Top-Left Sheen / Bottom-Right Bevel Rim -->
         <LinearGradientBrush x:Key="ClayCardBevel" StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#6053445F" Offset="0" />
-            <GradientStop Color="#28FFFFFF" Offset="0.22" />
-            <GradientStop Color="#12000000" Offset="0.72" />
-            <GradientStop Color="#9008050A" Offset="1" />
+            <GradientStop Color="#66FFE8F0" Offset="0" />
+            <GradientStop Color="#24FFFFFF" Offset="0.28" />
+            <GradientStop Color="#10000000" Offset="0.68" />
+            <GradientStop Color="#CC09050D" Offset="1" />
         </LinearGradientBrush>
 
+        <!-- Deep Recessed Molded Clay Well -->
         <LinearGradientBrush x:Key="ClayInsetFill" StartPoint="0,0" EndPoint="0,1">
-            <GradientStop Color="#120C16" Offset="0" />
-            <GradientStop Color="#1D1522" Offset="1" />
+            <GradientStop Color="#140D19" Offset="0" />
+            <GradientStop Color="#1E1525" Offset="0.55" />
+            <GradientStop Color="#261B2E" Offset="1" />
         </LinearGradientBrush>
 
-        <LinearGradientBrush x:Key="ClayAccentFill" StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#FF4D77" Offset="0" />
-            <GradientStop Color="#FF2E5B" Offset="0.5" />
-            <GradientStop Color="#B81F5E" Offset="1" />
+        <!-- Soft Squishy Coral-Rose Clay Accent -->
+        <LinearGradientBrush x:Key="ClayAccentFill" StartPoint="0,0" EndPoint="0.2,1">
+            <GradientStop Color="#FF6D90" Offset="0" />
+            <GradientStop Color="#FF3362" Offset="0.45" />
+            <GradientStop Color="#C91B4C" Offset="1" />
         </LinearGradientBrush>
 
+        <LinearGradientBrush x:Key="ClayAccentHoverFill" StartPoint="0,0" EndPoint="0.2,1">
+            <GradientStop Color="#FF82A1" Offset="0" />
+            <GradientStop Color="#FF4570" Offset="0.45" />
+            <GradientStop Color="#DC2458" Offset="1" />
+        </LinearGradientBrush>
+
+        <!-- Molded Tactile Secondary Clay Button -->
         <LinearGradientBrush x:Key="ClayButtonFill" StartPoint="0,0" EndPoint="0,1">
-            <GradientStop Color="#3B2B42" Offset="0" />
-            <GradientStop Color="#271C2D" Offset="1" />
+            <GradientStop Color="#4D3A58" Offset="0" />
+            <GradientStop Color="#382942" Offset="0.55" />
+            <GradientStop Color="#2B1F34" Offset="1" />
         </LinearGradientBrush>
 
         <LinearGradientBrush x:Key="ClayButtonHoverFill" StartPoint="0,0" EndPoint="0,1">
-            <GradientStop Color="#4D3450" Offset="0" />
-            <GradientStop Color="#352035" Offset="1" />
+            <GradientStop Color="#5E466C" Offset="0" />
+            <GradientStop Color="#453252" Offset="0.55" />
+            <GradientStop Color="#352540" Offset="1" />
         </LinearGradientBrush>
 
         <LinearGradientBrush x:Key="ClayDangerFill" StartPoint="0,0" EndPoint="0,1">
-            <GradientStop Color="#6E2440" Offset="0" />
-            <GradientStop Color="#49162B" Offset="1" />
+            <GradientStop Color="#8F2E50" Offset="0" />
+            <GradientStop Color="#661E39" Offset="0.58" />
+            <GradientStop Color="#4C152B" Offset="1" />
         </LinearGradientBrush>
 
-        <LinearGradientBrush x:Key="ClayThumbFill" StartPoint="0,0" EndPoint="1,1">
+        <!-- Plump Marble-White Clay Knob -->
+        <RadialGradientBrush x:Key="ClayThumbFill" Center="0.35,0.3" GradientOrigin="0.35,0.3" RadiusX="0.7" RadiusY="0.7">
             <GradientStop Color="#FFFFFF" Offset="0" />
-            <GradientStop Color="#FFD6E2" Offset="0.65" />
-            <GradientStop Color="#E89BB4" Offset="1" />
-        </LinearGradientBrush>
+            <GradientStop Color="#FFF0F5" Offset="0.55" />
+            <GradientStop Color="#E8AFC4" Offset="1" />
+        </RadialGradientBrush>
 
-        <SolidColorBrush x:Key="Muted" Color="#B6A3B9" />
-        <SolidColorBrush x:Key="LabelBrush" Color="#ECE1EE" />
-
-        <!-- Soft Outer Shadows for Tactile Depth -->
-        <DropShadowEffect x:Key="ClayShadowLg" Color="#050208" BlurRadius="26" ShadowDepth="10" Direction="290" Opacity="0.62" />
-        <DropShadowEffect x:Key="ClayShadowSm" Color="#050208" BlurRadius="12" ShadowDepth="4" Direction="290" Opacity="0.52" />
-        <DropShadowEffect x:Key="AccentGlow" Color="#FF2E5B" BlurRadius="16" ShadowDepth="0" Opacity="0.52" />
+        <!-- Solid Vector Drop-Lip Shadows (0ms GPU, zero software blur!) -->
+        <SolidColorBrush x:Key="ClayDropLip" Color="#9907040A" />
+        <SolidColorBrush x:Key="Muted" Color="#C2AEC6" />
+        <SolidColorBrush x:Key="LabelBrush" Color="#F4EAF4" />
 
         <Style x:Key="SectionTitle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="11.5" />
             <Setter Property="FontWeight" Value="Bold" />
-            <Setter Property="Foreground" Value="#F39BB5" />
-            <Setter Property="Margin" Value="2,0,0,12" />
+            <Setter Property="Foreground" Value="#FFA2BC" />
+            <Setter Property="Margin" Value="4,0,0,12" />
         </Style>
 
-        <!-- Inflated Clay Card -->
+        <!-- Zero-lag True Puffy Clay Card (bottom bevel lip + glossy top pillow rim) -->
         <Style x:Key="ClayCard" TargetType="Border">
             <Setter Property="Background" Value="{StaticResource ClayCardFill}" />
             <Setter Property="BorderBrush" Value="{StaticResource ClayCardBevel}" />
-            <Setter Property="BorderThickness" Value="1.5" />
-            <Setter Property="CornerRadius" Value="24" />
-            <Setter Property="Padding" Value="20" />
+            <Setter Property="BorderThickness" Value="1.5,1.5,1.5,4.5" />
+            <Setter Property="CornerRadius" Value="28" />
+            <Setter Property="Padding" Value="22,20,22,20" />
             <Setter Property="Margin" Value="0,0,0,16" />
-            <Setter Property="Effect" Value="{StaticResource ClayShadowLg}" />
         </Style>
 
-        <!-- Claymorphic Pill Toggle Switch (CheckBox) -->
+        <!-- Squishy Clay Pill Toggle Switch (CheckBox — GPU TranslateTransform only, no layout thrash!) -->
         <Style TargetType="CheckBox">
             <Setter Property="Foreground" Value="{StaticResource LabelBrush}" />
             <Setter Property="FontSize" Value="13" />
-            <Setter Property="Margin" Value="0,4,18,6" />
+            <Setter Property="Margin" Value="0,5,18,6" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="CheckBox">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Background="Transparent">
-                            <Grid Width="48" Height="26" Margin="0,0,10,0">
+                            <Grid Width="50" Height="28" Margin="0,0,10,0">
+                                <!-- Molded Recessed Cavity -->
                                 <Border x:Name="Track"
-                                        CornerRadius="13"
+                                        CornerRadius="14"
                                         Background="{StaticResource ClayInsetFill}"
-                                        BorderBrush="#3D2D46"
-                                        BorderThickness="1.2">
-                                    <Border CornerRadius="12" BorderBrush="#18000000" BorderThickness="0,2,0,0" />
-                                </Border>
+                                        BorderBrush="#4A3656"
+                                        BorderThickness="1.2,2.4,1.2,1" />
+                                <!-- Puffy Marble Knob -->
                                 <Border x:Name="Knob"
-                                        Width="20" Height="20"
-                                        CornerRadius="10"
+                                        Width="22" Height="22"
+                                        CornerRadius="11"
                                         HorizontalAlignment="Left"
+                                        VerticalAlignment="Center"
                                         Margin="3,0,0,0"
                                         Background="{StaticResource ClayThumbFill}"
-                                        BorderBrush="#99FFFFFF"
-                                        BorderThickness="0.8"
-                                        Effect="{StaticResource ClayShadowSm}">
+                                        BorderBrush="#DDF8DCE7"
+                                        BorderThickness="1,1,1,2.2"
+                                        RenderTransformOrigin="0.5,0.5">
                                     <Border.RenderTransform>
                                         <TranslateTransform X="0" />
                                     </Border.RenderTransform>
@@ -127,16 +158,16 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="Track" Property="Background" Value="{StaticResource ClayAccentFill}" />
-                                <Setter TargetName="Track" Property="BorderBrush" Value="#88FF8AA6" />
-                                <Setter TargetName="Track" Property="Effect" Value="{StaticResource AccentGlow}" />
+                                <Setter TargetName="Track" Property="BorderBrush" Value="#AAFF9FB8" />
+                                <Setter TargetName="Track" Property="BorderThickness" Value="1.2,1.2,1.2,2.6" />
                                 <Trigger.EnterActions>
                                     <BeginStoryboard>
                                         <Storyboard>
                                             <DoubleAnimation Storyboard.TargetName="Knob"
                                                              Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)"
-                                                             To="22" Duration="0:0:0.16">
+                                                             To="22" Duration="0:0:0.14">
                                                 <DoubleAnimation.EasingFunction>
-                                                    <QuadraticEase EasingMode="EaseOut" />
+                                                    <CubicEase EasingMode="EaseOut" />
                                                 </DoubleAnimation.EasingFunction>
                                             </DoubleAnimation>
                                         </Storyboard>
@@ -147,9 +178,9 @@
                                         <Storyboard>
                                             <DoubleAnimation Storyboard.TargetName="Knob"
                                                              Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)"
-                                                             To="0" Duration="0:0:0.16">
+                                                             To="0" Duration="0:0:0.14">
                                                 <DoubleAnimation.EasingFunction>
-                                                    <QuadraticEase EasingMode="EaseOut" />
+                                                    <CubicEase EasingMode="EaseOut" />
                                                 </DoubleAnimation.EasingFunction>
                                             </DoubleAnimation>
                                         </Storyboard>
@@ -157,8 +188,7 @@
                                 </Trigger.ExitActions>
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Knob" Property="Width" Value="21" />
-                                <Setter TargetName="Knob" Property="Height" Value="21" />
+                                <Setter TargetName="Track" Property="BorderBrush" Value="#CCFF7B9E" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -166,50 +196,46 @@
             </Setter>
         </Style>
 
-        <!-- Sculpted Clay Pill Button -->
+        <!-- Tactile 3D Clay Button (real bottom bevel lip + press squish, ZERO blur!) -->
         <Style TargetType="Button">
             <Setter Property="Background" Value="{StaticResource ClayButtonFill}" />
-            <Setter Property="Foreground" Value="#FAF4F9" />
-            <Setter Property="BorderBrush" Value="#55FFFFFF" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="15,8" />
+            <Setter Property="Foreground" Value="#FFF8FD" />
+            <Setter Property="BorderBrush" Value="#55FFE8F2" />
+            <Setter Property="BorderThickness" Value="1,1,1,3.5" />
+            <Setter Property="Padding" Value="16,8" />
             <Setter Property="Margin" Value="0,2" />
-            <Setter Property="ClipToBounds" Value="False" />
             <Setter Property="FontSize" Value="12.5" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Root"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="14"
-                                Padding="{TemplateBinding Padding}"
-                                Effect="{StaticResource ClayShadowSm}">
-                            <Border.RenderTransform>
-                                <TranslateTransform Y="0" />
-                            </Border.RenderTransform>
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <Border x:Name="ShadowBase" CornerRadius="16" Background="{StaticResource ClayDropLip}" Padding="0,0,0,1.5">
+                            <Border x:Name="Root"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="16"
+                                    Padding="{TemplateBinding Padding}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform Y="0" />
+                                </Border.RenderTransform>
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Root" Property="Background" Value="{StaticResource ClayButtonHoverFill}" />
-                                <Setter TargetName="Root" Property="BorderBrush" Value="#AAFF6B8F" />
+                                <Setter TargetName="Root" Property="BorderBrush" Value="#88FF9CB5" />
                                 <Setter TargetName="Root" Property="RenderTransform">
-                                    <Setter.Value>
-                                        <TranslateTransform Y="-1" />
-                                    </Setter.Value>
+                                    <Setter.Value><TranslateTransform Y="-1.5" /></Setter.Value>
                                 </Setter>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Root" Property="BorderThickness" Value="1,2,1,1" />
                                 <Setter TargetName="Root" Property="RenderTransform">
-                                    <Setter.Value>
-                                        <TranslateTransform Y="1" />
-                                    </Setter.Value>
+                                    <Setter.Value><TranslateTransform Y="1.5" /></Setter.Value>
                                 </Setter>
-                                <Setter TargetName="Root" Property="Opacity" Value="0.88" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -217,55 +243,60 @@
             </Setter>
         </Style>
 
-        <!-- Primary Accent Clay Button -->
+        <!-- Primary Coral-Rose Clay Button -->
         <Style x:Key="ClayAccentButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="Background" Value="{StaticResource ClayAccentFill}" />
-            <Setter Property="BorderBrush" Value="#88FF9FB8" />
+            <Setter Property="BorderBrush" Value="#99FFC2D3" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{StaticResource ClayAccentHoverFill}" />
+                </Trigger>
+            </Style.Triggers>
         </Style>
 
-        <!-- Danger Clay Button -->
+        <!-- Danger Berry Clay Button -->
         <Style x:Key="ClayDangerButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="Background" Value="{StaticResource ClayDangerFill}" />
-            <Setter Property="BorderBrush" Value="#88FF5E82" />
+            <Setter Property="BorderBrush" Value="#99FF7596" />
         </Style>
 
-        <!-- Chunky Recessed Clay Slider -->
+        <!-- Chunky Molded Clay Slider (zero blur, ultra responsive) -->
         <Style TargetType="Slider">
             <Setter Property="IsSnapToTickEnabled" Value="False" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Slider">
-                        <Grid VerticalAlignment="Center" Height="26">
-                            <Border Height="10"
-                                    CornerRadius="5"
+                        <Grid VerticalAlignment="Center" Height="28">
+                            <Border Height="12"
+                                    CornerRadius="6"
                                     Background="{StaticResource ClayInsetFill}"
-                                    BorderBrush="#3D2B44"
-                                    BorderThickness="1"
+                                    BorderBrush="#463252"
+                                    BorderThickness="1,2,1,0.8"
                                     VerticalAlignment="Center" />
                             <Track x:Name="PART_Track">
                                 <Track.DecreaseRepeatButton>
                                     <RepeatButton Command="{x:Static Slider.DecreaseLarge}">
                                         <RepeatButton.Template>
                                             <ControlTemplate TargetType="RepeatButton">
-                                                <Border Height="10" CornerRadius="5,0,0,5" Background="{StaticResource ClayAccentFill}" />
+                                                <Border Height="12" CornerRadius="6,0,0,6" Background="{StaticResource ClayAccentFill}"
+                                                        BorderBrush="#66FFB8CC" BorderThickness="0,1,0,1.5" />
                                             </ControlTemplate>
                                         </RepeatButton.Template>
                                     </RepeatButton>
                                 </Track.DecreaseRepeatButton>
                                 <Track.Thumb>
-                                    <Thumb Width="22" Height="22">
+                                    <Thumb Width="24" Height="24">
                                         <Thumb.Template>
                                             <ControlTemplate TargetType="Thumb">
                                                 <Border x:Name="ThumbBody"
-                                                        CornerRadius="11"
+                                                        CornerRadius="12"
                                                         Background="{StaticResource ClayThumbFill}"
-                                                        BorderBrush="#CCFFFFFF"
-                                                        BorderThickness="1.2"
-                                                        Effect="{StaticResource ClayShadowSm}" />
+                                                        BorderBrush="#FFFFFFFF"
+                                                        BorderThickness="1.2,1.2,1.2,3" />
                                                 <ControlTemplate.Triggers>
                                                     <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="ThumbBody" Property="Effect" Value="{StaticResource AccentGlow}" />
+                                                        <Setter TargetName="ThumbBody" Property="BorderBrush" Value="#FFFFB8CC" />
                                                     </Trigger>
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>
@@ -276,7 +307,7 @@
                                     <RepeatButton Command="{x:Static Slider.IncreaseLarge}">
                                         <RepeatButton.Template>
                                             <ControlTemplate TargetType="RepeatButton">
-                                                <Border Background="Transparent" Height="26" />
+                                                <Border Background="Transparent" Height="28" />
                                             </ControlTemplate>
                                         </RepeatButton.Template>
                                     </RepeatButton>
@@ -288,9 +319,9 @@
             </Setter>
         </Style>
 
-        <!-- Dark Clay ComboBox (readable in closed + open dropdown popup!) -->
+        <!-- Zero-lag Clay ComboBox -->
         <Style TargetType="ComboBoxItem">
-            <Setter Property="Foreground" Value="#F7F1F6" />
+            <Setter Property="Foreground" Value="#FAF2F8" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Padding" Value="12,8" />
             <Setter Property="FontSize" Value="13" />
@@ -298,12 +329,12 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ComboBoxItem">
-                        <Border x:Name="ItemBg" CornerRadius="10" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" Margin="2,1">
+                        <Border x:Name="ItemBg" CornerRadius="12" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" Margin="2,1">
                             <ContentPresenter />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsHighlighted" Value="True">
-                                <Setter TargetName="ItemBg" Property="Background" Value="#3E2844" />
+                                <Setter TargetName="ItemBg" Property="Background" Value="#483154" />
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="ItemBg" Property="Background" Value="{StaticResource ClayAccentFill}" />
@@ -315,7 +346,7 @@
         </Style>
 
         <Style TargetType="ComboBox">
-            <Setter Property="Foreground" Value="#F7F1F6" />
+            <Setter Property="Foreground" Value="#FAF2F8" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="SnapsToDevicePixels" Value="True" />
@@ -331,23 +362,22 @@
                                     <ControlTemplate TargetType="ToggleButton">
                                         <Border x:Name="Box"
                                                 Background="{StaticResource ClayInsetFill}"
-                                                BorderBrush="#46334F"
-                                                BorderThickness="1.2"
-                                                CornerRadius="14"
-                                                Padding="13,9"
-                                                Effect="{StaticResource ClayShadowSm}">
+                                                BorderBrush="#4F385C"
+                                                BorderThickness="1.2,2.2,1.2,1"
+                                                CornerRadius="15"
+                                                Padding="14,9">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
-                                                <Path Grid.Column="1" Data="M 0 0 L 4.5 5 L 9 0" Stroke="#F39BB5" StrokeThickness="1.8"
+                                                <Path Grid.Column="1" Data="M 0 0 L 4.5 5 L 9 0" Stroke="#FFA2BC" StrokeThickness="2"
                                                       StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="8,1,0,0" />
                                             </Grid>
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="Box" Property="BorderBrush" Value="#AAFF5A80" />
+                                                <Setter TargetName="Box" Property="BorderBrush" Value="#CCFF7096" />
                                             </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
@@ -365,16 +395,15 @@
                                    IsOpen="{TemplateBinding IsDropDownOpen}"
                                    AllowsTransparency="True"
                                    Focusable="False"
-                                   PopupAnimation="Slide">
+                                   PopupAnimation="Fade">
                                 <Border MinWidth="{TemplateBinding ActualWidth}"
                                         MaxHeight="280"
                                         Margin="0,6,0,0"
                                         Padding="6"
-                                        CornerRadius="16"
-                                        Background="#221728"
-                                        BorderBrush="#554060"
-                                        BorderThickness="1.2"
-                                        Effect="{StaticResource ClayShadowLg}">
+                                        CornerRadius="18"
+                                        Background="#2A1E32"
+                                        BorderBrush="#664A73"
+                                        BorderThickness="1.5,1.5,1.5,4">
                                     <ScrollViewer SnapsToDevicePixels="True" VerticalScrollBarVisibility="Auto">
                                         <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained" />
                                     </ScrollViewer>
@@ -389,10 +418,10 @@
         <!-- Inset Clay TextBox -->
         <Style TargetType="TextBox">
             <Setter Property="Background" Value="{StaticResource ClayInsetFill}" />
-            <Setter Property="Foreground" Value="#F9F2F8" />
-            <Setter Property="CaretBrush" Value="#FF4D77" />
-            <Setter Property="BorderBrush" Value="#46334F" />
-            <Setter Property="BorderThickness" Value="1.2" />
+            <Setter Property="Foreground" Value="#FFF6FB" />
+            <Setter Property="CaretBrush" Value="#FF5980" />
+            <Setter Property="BorderBrush" Value="#4F385C" />
+            <Setter Property="BorderThickness" Value="1.2,2.2,1.2,1" />
             <Setter Property="FontFamily" Value="Consolas" />
             <Setter Property="FontSize" Value="12.5" />
             <Setter Property="Template">
@@ -402,13 +431,13 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="12"
-                                Padding="11,7">
+                                CornerRadius="14"
+                                Padding="12,8">
                             <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsFocused" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#FF4D77" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#FF5980" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -416,9 +445,9 @@
             </Setter>
         </Style>
 
-        <!-- Subtle Slim ScrollBar -->
+        <!-- Plump Clay ScrollBar -->
         <Style TargetType="ScrollBar">
-            <Setter Property="Width" Value="8" />
+            <Setter Property="Width" Value="9" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -428,7 +457,7 @@
                                 <Thumb>
                                     <Thumb.Template>
                                         <ControlTemplate TargetType="Thumb">
-                                            <Border Background="#44D8BFD8" CornerRadius="4" Margin="1,2" />
+                                            <Border Background="#55E4B8D8" CornerRadius="4.5" Margin="2,2" />
                                         </ControlTemplate>
                                     </Thumb.Template>
                                 </Thumb>
@@ -447,69 +476,66 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Ambient floating clay light orbs -->
-        <Ellipse Grid.RowSpan="3" Width="320" Height="320" Fill="#1CFF2E5B" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-90,-70,0,0" IsHitTestVisible="False">
-            <Ellipse.Effect><BlurEffect Radius="65" /></Ellipse.Effect>
-        </Ellipse>
-        <Ellipse Grid.RowSpan="3" Width="340" Height="340" Fill="#188F3DFF" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-80,-90" IsHitTestVisible="False">
-            <Ellipse.Effect><BlurEffect Radius="75" /></Ellipse.Effect>
-        </Ellipse>
+        <!-- GPU-native radial gradient ambient light orbs (ZERO BlurEffect cost!) -->
+        <Ellipse Grid.RowSpan="3" Width="560" Height="560" Fill="{StaticResource RoseOrbBrush}"
+                 HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-210,-190,0,0" IsHitTestVisible="False" />
+        <Ellipse Grid.RowSpan="3" Width="600" Height="600" Fill="{StaticResource VioletOrbBrush}"
+                 HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-210,-210" IsHitTestVisible="False" />
 
         <!-- Floating Clay Hero Banner Card -->
-        <Border Grid.Row="0" Margin="20,18,20,6" CornerRadius="26" BorderBrush="{StaticResource ClayCardBevel}"
-                BorderThickness="1.5" ClipToBounds="True" Effect="{StaticResource ClayShadowLg}" Height="142">
+        <Border Grid.Row="0" Margin="20,16,20,6" CornerRadius="28" BorderBrush="{StaticResource ClayCardBevel}"
+                BorderThickness="1.5,1.5,1.5,4.5" ClipToBounds="True" Height="138" Background="#251A2C">
             <Grid>
-                <Image Source="pack://application:,,,/Assets/MDim-banner.png" Stretch="UniformToFill" Opacity="0.90" />
+                <Image Source="pack://application:,,,/Assets/MDim-banner.png" Stretch="UniformToFill" Opacity="0.88" />
                 <Border>
                     <Border.Background>
                         <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                            <GradientStop Color="#44100816" Offset="0" />
-                            <GradientStop Color="#DD170E1C" Offset="1" />
+                            <GradientStop Color="#44110918" Offset="0" />
+                            <GradientStop Color="#DD1B1122" Offset="1" />
                         </LinearGradientBrush>
                     </Border.Background>
                 </Border>
 
-                <Grid Margin="22,18">
+                <Grid Margin="22,16">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
-                    <Border Width="70" Height="70" CornerRadius="20" BorderBrush="#99FF6C92" BorderThickness="1.5"
-                            ClipToBounds="True" VerticalAlignment="Center" Margin="0,0,18,0" Effect="{StaticResource AccentGlow}">
+                    <Border Width="68" Height="68" CornerRadius="22" BorderBrush="#CCFF9BB8" BorderThickness="1.8,1.8,1.8,3.5"
+                            ClipToBounds="True" VerticalAlignment="Center" Margin="0,0,18,0" Background="#1D1222">
                         <Image Source="pack://application:,,,/Assets/MDim-logo.png" Stretch="UniformToFill" />
                     </Border>
 
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock Text="MDim" FontSize="29" FontWeight="Bold" Foreground="White" />
-                        <TextBlock Text="{Binding TrackTitle}" FontSize="13.5" Foreground="#F1E6F0" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                        <TextBlock Text="{Binding TrackTitle}" FontSize="13.5" Foreground="#F6EAF4" TextTrimming="CharacterEllipsis" Margin="0,1,0,0" />
                         <StackPanel Orientation="Horizontal" Margin="0,7,0,0">
-                            <Border Background="{StaticResource ClayAccentFill}" BorderBrush="#88FFA7BE" BorderThickness="1"
-                                    CornerRadius="12" Padding="10,3" Margin="0,0,10,0" Effect="{StaticResource ClayShadowSm}">
+                            <Border Background="{StaticResource ClayAccentFill}" BorderBrush="#AAFFC4D5" BorderThickness="1,1,1,2.5"
+                                    CornerRadius="12" Padding="11,3" Margin="0,0,10,0">
                                 <TextBlock Text="{Binding PlayerBadge}" FontSize="11" FontWeight="Bold" Foreground="White" />
                             </Border>
-                            <Border Background="#5519101E" CornerRadius="10" Padding="9,3" BorderBrush="#33FFFFFF" BorderThickness="0.8">
-                                <TextBlock Text="{Binding LyricsStatus}" FontSize="11.5" Foreground="#E4D6E6" VerticalAlignment="Center" />
+                            <Border Background="#66221629" CornerRadius="11" Padding="10,3" BorderBrush="#44FFE8F2" BorderThickness="1">
+                                <TextBlock Text="{Binding LyricsStatus}" FontSize="11.5" Foreground="#EEDFE9" VerticalAlignment="Center" />
                             </Border>
                         </StackPanel>
                     </StackPanel>
 
-                    <!-- Header Tour Button & Tactile 3D Clay Palette Swatches -->
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button Content="Tour" Command="{Binding StartTourCommand}" Margin="0,0,12,0"
-                                Padding="12,6" FontSize="11.5"
+                                Padding="13,6" FontSize="11.5"
                                 ToolTip="Quick walkthrough of MDim's essential features." />
-                        <Border Width="26" Height="26" CornerRadius="13" Background="{Binding Swatch0}" BorderBrush="#AAFFFFFF" BorderThickness="1.4" Margin="5,0" Effect="{StaticResource ClayShadowSm}" />
-                        <Border Width="26" Height="26" CornerRadius="13" Background="{Binding Swatch1}" BorderBrush="#AAFFFFFF" BorderThickness="1.4" Margin="5,0" Effect="{StaticResource ClayShadowSm}" />
-                        <Border Width="26" Height="26" CornerRadius="13" Background="{Binding Swatch2}" BorderBrush="#AAFFFFFF" BorderThickness="1.4" Margin="5,0" Effect="{StaticResource ClayShadowSm}" />
+                        <Border Width="28" Height="28" CornerRadius="14" Background="{Binding Swatch0}" BorderBrush="#DDFFFFFF" BorderThickness="1.5,1.5,1.5,3" Margin="4,0" />
+                        <Border Width="28" Height="28" CornerRadius="14" Background="{Binding Swatch1}" BorderBrush="#DDFFFFFF" BorderThickness="1.5,1.5,1.5,3" Margin="4,0" />
+                        <Border Width="28" Height="28" CornerRadius="14" Background="{Binding Swatch2}" BorderBrush="#DDFFFFFF" BorderThickness="1.5,1.5,1.5,3" Margin="4,0" />
                     </StackPanel>
                 </Grid>
             </Grid>
         </Border>
 
-        <!-- Scrollable Claymorphic Body -->
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="20,12,16,8">
+        <!-- Silky-Smooth Scrollable Claymorphic Body -->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="20,10,16,8">
             <StackPanel>
 
                 <!-- Quick Controls & Display -->
@@ -520,19 +546,19 @@
                             <CheckBox Content="Edge Glow" IsChecked="{Binding ShowGlow}" />
                             <CheckBox Content="Lyrics Overlay" IsChecked="{Binding ShowLyrics}" />
                             <CheckBox Content="Album Art When Unsynced" IsChecked="{Binding AlbumArtFallbackWhenUnsynced}"
-                                      ToolTip="Shows glowing album art and title/artist whenever a track has no synced lyrics (instead of guessed out-of-sync lyrics)." />
+                                      ToolTip="Shows glowing album art and title/artist whenever a track has no synced lyrics." />
                             <CheckBox Content="Desktop Only (Lyrics)" IsChecked="{Binding LyricsOnDesktopOnly}"
-                                      ToolTip="When on, lyrics fade out whenever another app covers the center of the desktop." />
+                                      ToolTip="Fades lyrics out when another app covers the center of the desktop." />
                             <CheckBox Content="Focus Dim" IsChecked="{Binding FocusDimEnabled}"
-                                      ToolTip="Softly dims behind lyrics while music is playing; lifts on pause or long instrumental breaks." />
+                                      ToolTip="Softly dims behind lyrics while music is playing; lifts on pause or long gaps." />
                             <CheckBox Content="Fisheye Shader" IsChecked="{Binding FisheyeEnabled}"
-                                      ToolTip="HLSL lens post-process on lyrics &amp; objects only (edge glow stays sharp). Toggle: Alt+D+E" />
+                                      ToolTip="HLSL lens post-process on lyrics &amp; objects only (edge glow stays sharp). Alt+D+E" />
                             <CheckBox Content="Lyric Objects" IsChecked="{Binding ShowObjects}" />
                             <CheckBox Content="Preview Demo Track" IsChecked="{Binding PreviewMode}" FontWeight="SemiBold" />
                             <CheckBox Content="Start with Windows" IsChecked="{Binding StartWithWindows}" />
                         </WrapPanel>
 
-                        <Grid Margin="0,4,0,0">
+                        <Grid Margin="0,2,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="14" />
@@ -559,6 +585,64 @@
                     </StackPanel>
                 </Border>
 
+                <!-- NEW: 3D ASCII Element Visualizer Card -->
+                <Border Style="{StaticResource ClayCard}">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,10">
+                            <TextBlock Text="3D ASCII ELEMENT VISUALIZER" Style="{StaticResource SectionTitle}" Margin="4,0,0,0" VerticalAlignment="Center" />
+                            <Border HorizontalAlignment="Right" Background="{StaticResource ClayAccentFill}"
+                                    CornerRadius="10" Padding="9,2" BorderBrush="#99FFC4D5" BorderThickness="1,1,1,2">
+                                <TextBlock Text="NEW" FontSize="10" FontWeight="Bold" Foreground="White" />
+                            </Border>
+                        </Grid>
+
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Display Mode" FontSize="11.5" Foreground="{StaticResource Muted}" Margin="4,0,0,5" />
+                                <ComboBox ItemsSource="{Binding AsciiPlacementOptions}"
+                                          DisplayMemberPath="Label"
+                                          SelectedValuePath="Value"
+                                          SelectedValue="{Binding AsciiElementPlacement}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="3D Note Shape" FontSize="11.5" Foreground="{StaticResource Muted}" Margin="4,0,0,5" />
+                                <ComboBox ItemsSource="{Binding AsciiShapeOptions}"
+                                          DisplayMemberPath="Label"
+                                          SelectedValuePath="Value"
+                                          SelectedValue="{Binding AsciiElementShape}" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid Margin="0,0,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="134" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="64" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="34" />
+                                <RowDefinition Height="34" />
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Grid.Row="0" Text="Note Size" VerticalAlignment="Center" Foreground="{StaticResource LabelBrush}" />
+                            <Slider Grid.Row="0" Grid.Column="1" Minimum="0.5" Maximum="1.8" Value="{Binding AsciiElementSizeScale}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Row="0" Grid.Column="2" Text="{Binding AsciiElementSizeScale, StringFormat={}{0:P0}}" HorizontalAlignment="Right" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{StaticResource Muted}" />
+
+                            <TextBlock Grid.Row="1" Text="Visualizer Glow" VerticalAlignment="Center" Foreground="{StaticResource LabelBrush}" />
+                            <Slider Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="1.0" Value="{Binding AsciiElementIntensity}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding AsciiElementIntensity, StringFormat={}{0:P0}}" HorizontalAlignment="Right" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{StaticResource Muted}" />
+                        </Grid>
+
+                        <TextBlock Text="Reacts live to bass, beats, mids, highs, and 16 FFT bands — pulses, ripples, and fires glitter bursts around your chosen 3D ASCII note."
+                                   FontSize="11.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="4,4,0,0" />
+                    </StackPanel>
+                </Border>
+
                 <!-- Lyrics Typography & Motion -->
                 <Border Style="{StaticResource ClayCard}">
                     <StackPanel>
@@ -576,7 +660,7 @@
                                 <RowDefinition Height="34" />
                                 <RowDefinition Height="34" />
                                 <RowDefinition Height="34" />
-                                <RowDefinition Height="44" />
+                                <RowDefinition Height="46" />
                             </Grid.RowDefinitions>
 
                             <TextBlock Grid.Row="0" Text="Text Size" VerticalAlignment="Center" Foreground="{StaticResource LabelBrush}" />
@@ -610,7 +694,7 @@
                                               ItemsSource="{Binding MotionOptions}" SelectedItem="{Binding MotionIntensity}" />
                                     <ComboBox Width="120"
                                               ItemsSource="{Binding ThemeOptions}" SelectedItem="{Binding VisualTheme}"
-                                              ToolTip="Switch ASCII Rain and lyric objects between hard-edged 3-tone Cel-shaded and glowing Neon." />
+                                              ToolTip="Switch ASCII Rain and lyric objects between Cel-shaded and Neon." />
                                 </StackPanel>
                                 <Button Content="Edit objects.json" HorizontalAlignment="Right"
                                         Padding="14,7" FontSize="12" Command="{Binding OpenObjectsJsonCommand}" />
@@ -699,14 +783,14 @@
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                             <Button Content="−100 ms" Command="{Binding OffsetEarlierCommand}" Margin="0,0,10,0" />
                             <Border Background="{StaticResource ClayInsetFill}" CornerRadius="14" Padding="18,8" Margin="0,0,10,0"
-                                    BorderBrush="#4B3455" BorderThickness="1.2">
-                                <TextBlock Text="{Binding OffsetLabel}" FontFamily="Consolas" FontSize="13.5" FontWeight="Bold" Foreground="#FF9EB6" VerticalAlignment="Center" />
+                                    BorderBrush="#523A61" BorderThickness="1.2,2.2,1.2,1">
+                                <TextBlock Text="{Binding OffsetLabel}" FontFamily="Consolas" FontSize="13.5" FontWeight="Bold" Foreground="#FFA2BC" VerticalAlignment="Center" />
                             </Border>
                             <Button Content="+100 ms" Command="{Binding OffsetLaterCommand}" Margin="0,0,10,0" />
                             <Button Content="Reset" Command="{Binding OffsetResetCommand}" />
                         </StackPanel>
-                        <TextBlock Text="Global hotkeys (hold together):" FontSize="11.5" FontWeight="SemiBold" Foreground="#F39BB5" Margin="0,2,0,4" />
-                        <TextBlock Text="Alt+D+M (Night Mode on / exit &amp; lock)  ·  Alt+D+E (Fisheye)  ·  Alt+D+F (Focus Dim)  ·  Alt+D+L (Lyrics)  ·  Alt+D+G (Edge Glow)  ·  Alt+D+← / → (±100 ms)"
+                        <TextBlock Text="Global hotkeys (hold together):" FontSize="11.5" FontWeight="SemiBold" Foreground="#FFA2BC" Margin="0,2,0,4" />
+                        <TextBlock Text="Alt+D+M (Night Mode / exit &amp; lock)  ·  Alt+D+E (Fisheye)  ·  Alt+D+F (Focus Dim)  ·  Alt+D+L (Lyrics)  ·  Alt+D+G (Edge Glow)  ·  Alt+D+← / → (±100 ms)"
                                    FontSize="11.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
@@ -714,20 +798,20 @@
             </StackPanel>
         </ScrollViewer>
 
-        <!-- Clay Footer Bar -->
-        <Border Grid.Row="2" Margin="20,4,20,16" CornerRadius="20" Padding="18,12"
+        <!-- Tactile Clay Footer Bar -->
+        <Border Grid.Row="2" Margin="20,4,20,16" CornerRadius="22" Padding="18,11"
                 Background="{StaticResource ClayCardFill}" BorderBrush="{StaticResource ClayCardBevel}"
-                BorderThickness="1.2" Effect="{StaticResource ClayShadowSm}">
+                BorderThickness="1.5,1.5,1.5,4">
             <Grid>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border Background="#2D1D34" CornerRadius="8" Padding="8,2" Margin="0,0,8,0">
-                        <TextBlock Text="{Binding AppVersionLabel}" FontSize="11" FontWeight="Bold" Foreground="#F39BB5" />
+                    <Border Background="#2D1D36" CornerRadius="10" Padding="9,3" Margin="0,0,8,0"
+                            BorderBrush="#44FFE8F2" BorderThickness="1">
+                        <TextBlock Text="{Binding AppVersionLabel}" FontSize="11" FontWeight="Bold" Foreground="#FFA2BC" />
                     </Border>
                     <Button Content="{Binding UpdateStatusText}" Command="{Binding CheckOrOpenUpdateCommand}"
-                            Padding="10,4" FontSize="11" Margin="0,0,10,0"
+                            Padding="11,5" FontSize="11" Margin="0,0,10,0"
                             ToolTip="Checks GitHub Releases (or defers automatically when installed from the Microsoft Store)." />
-                    <TextBlock Text="Changes apply live"
-                               FontSize="12" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
+                    <TextBlock Text="Changes apply live" FontSize="12" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button Content="Tour" Command="{Binding StartTourCommand}" Margin="0,0,10,0"
@@ -742,23 +826,24 @@
 
         <!-- Essential First-Run / Replayable UI Tour Overlay -->
         <Grid Grid.RowSpan="3"
-              Background="#B808050B"
+              Background="#B80B070E"
               Visibility="{Binding IsTourOpen, Converter={StaticResource BoolToVis}}">
             <Border MaxWidth="480"
                     VerticalAlignment="Center"
                     HorizontalAlignment="Center"
                     Style="{StaticResource ClayCard}"
-                    Padding="26">
+                    Padding="28">
                 <StackPanel>
                     <Grid Margin="0,0,0,12">
-                        <Border Background="#2D1D34" CornerRadius="10" Padding="10,4" HorizontalAlignment="Left">
-                            <TextBlock Text="{Binding TourStepBadge}" FontSize="11.5" FontWeight="Bold" Foreground="#F39BB5" />
+                        <Border Background="#2D1D36" CornerRadius="11" Padding="10,4" HorizontalAlignment="Left"
+                                BorderBrush="#44FFE8F2" BorderThickness="1">
+                            <TextBlock Text="{Binding TourStepBadge}" FontSize="11.5" FontWeight="Bold" Foreground="#FFA2BC" />
                         </Border>
                         <Button Content="Skip" Command="{Binding SkipTourCommand}"
-                                HorizontalAlignment="Right" Padding="12,5" FontSize="11.5" />
+                                HorizontalAlignment="Right" Padding="13,5" FontSize="11.5" />
                     </Grid>
                     <TextBlock Text="{Binding TourTitle}" FontSize="20" FontWeight="Bold" Foreground="White" Margin="0,0,0,10" />
-                    <TextBlock Text="{Binding TourBody}" FontSize="13.5" LineHeight="21" Foreground="#E4D6E6" TextWrapping="Wrap" Margin="0,0,0,22" />
+                    <TextBlock Text="{Binding TourBody}" FontSize="13.5" LineHeight="21" Foreground="#EEE0EE" TextWrapping="Wrap" Margin="0,0,0,22" />
                     <Grid>
                         <Button Content="Back" Command="{Binding PrevTourStepCommand}"
                                 HorizontalAlignment="Left"

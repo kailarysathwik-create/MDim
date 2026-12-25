@@ -19,6 +19,11 @@ public sealed class AppSettings
     public bool ShowObjects { get; set; } = true;
     public float ObjectIntensity { get; set; } = 0.7f;
 
+    public AsciiElementPlacement AsciiElementPlacement { get; set; } = AsciiElementPlacement.BehindLyrics;
+    public AsciiElementShape AsciiElementShape { get; set; } = AsciiElementShape.TrebleClef;
+    public float AsciiElementIntensity { get; set; } = 0.72f;
+    public float AsciiElementSizeScale { get; set; } = 1.0f;
+
     public string LightStyleId { get; set; } = "flow";
     public string LyricStyleId { get; set; } = "big-line";
 

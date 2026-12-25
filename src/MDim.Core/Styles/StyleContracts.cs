@@ -22,6 +22,22 @@ public enum VisualTheme
     Cel
 }
 
+public enum AsciiElementShape
+{
+    TrebleClef,
+    EighthNote,
+    BeamedNotes,
+    AutoCycle
+}
+
+public enum AsciiElementPlacement
+{
+    Off,
+    BehindLyrics,
+    VisualizerOnly,
+    NoLyricsFallback
+}
+
 public interface IStylePlugin
 {
     string Id { get; }
@@ -78,7 +94,14 @@ public readonly record struct StyleFrameContext(
     float SongTempoFactor = 1f,
     float LyricOpacity = 1f,
     VisualTheme VisualTheme = VisualTheme.Cel,
-    bool NightModeActive = false);
+    bool NightModeActive = false,
+    float MidLevel = 0f,
+    float HighLevel = 0f,
+    AsciiElementPlacement AsciiElementPlacement = AsciiElementPlacement.Off,
+    AsciiElementShape AsciiElementShape = AsciiElementShape.TrebleClef,
+    float AsciiElementIntensity = 0.72f,
+    float AsciiElementSizeScale = 1.0f,
+    int TrackGeneration = 0);
 
 /// <summary>
 /// Registry for light and lyric style plugins so the renderer never switches on style names.

@@ -1,8 +1,11 @@
 using System.Diagnostics;
 using MDim.Core.Audio;
 using MDim.Core.Lyrics;
+using MDim.Core.Objects;
 using MDim.Core.Palette;
 using MDim.Core.Styles;
+using MDim.Overlay.Objects;
+using MDim.Overlay.Rendering;
 using MDim.Overlay.Styles.Light;
 using MDim.Overlay.Styles.Lyric;
 using MDim.Overlay.Windowing;
@@ -40,8 +43,13 @@ public sealed class OverlayRenderer : IDisposable
     private readonly OverlayWindow _window;
     private readonly StyleRegistry _registry;
     private readonly IAudioAnalyzer? _audioAnalyzer;
+    private readonly LyricObjectMatcher _objectMatcher = LyricObjectMatcher.LoadOrCreateDefault();
+    private readonly LyricObjectsRenderer _objectsRenderer = new();
     private readonly Lock _stateLock = new();
     private readonly ManualResetEventSlim _wakeSignal = new(true);
+
+    private LyricDocument? _lastRawLyrics;
+    private LyricDocument _annotatedLyrics = LyricDocument.Empty;
 
     private OverlayRenderState _state = new();
     private DirectCompHost? _host;
@@ -182,8 +190,15 @@ public sealed class OverlayRenderer : IDisposable
                 ? _audioAnalyzer.ReadFrame(now)
                 : AudioFrame.Silent;
 
+            // Annotate lyric object cues ONCE when the lyrics document changes — never per frame.
+            if (!ReferenceEquals(snap.Lyrics, _lastRawLyrics))
+            {
+                _lastRawLyrics = snap.Lyrics;
+                _annotatedLyrics = _objectMatcher.Annotate(snap.Lyrics);
+            }
+
             double songPos = (snap.SongPositionProvider?.Invoke() ?? 0.0) + snap.TimingOffsetSeconds;
-            var lines = snap.Lyrics.Lines;
+            var lines = _annotatedLyrics.Lines;
             int lineIdx = lines.Count > 0 ? LyricsTimeline.LineAt(lines, songPos) : -1;
             var currentLine = lineIdx >= 0 && lineIdx < lines.Count ? lines[lineIdx] : null;
             var (wordIdx, wordProg) = LyricsTimeline.ActiveWordProgress(currentLine, songPos);
@@ -226,6 +241,8 @@ public sealed class OverlayRenderer : IDisposable
             var activeLyric = snap.ShowLyrics ? _registry.GetLyric(snap.LyricStyleId) as ID2DLyricStyle : null;
 
             activeLight?.Render(in ctx);
+            if (snap.ShowObjects && activeLyric is not null)
+                _objectsRenderer.Render(in ctx, activeLyric.PreferredObjectMode);
             activeLyric?.Render(in ctx);
 
             _host.EndDrawAndPresent(syncInterval: 1);

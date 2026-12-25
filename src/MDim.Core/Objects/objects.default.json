@@ -1,0 +1,42 @@
+{
+  "rain": [
+    "rain", "rains", "raining", "raindrop", "raindrops", "drizzle", "storm", "monsoon", "umbrella",
+    "vaana", "vana", "varsham", "chinuku", "chinukulu", "వాన", "వర్షం", "చినుకు", "చినుకులు",
+    "baarish", "barish", "barsaat", "boond", "barkha", "बारिश", "बरसात", "बूंद", "सावन"
+  ],
+  "heart": [
+    "heart", "hearts", "heartbeat", "love", "loved", "loving", "darling", "beloved", "romance",
+    "prema", "prem", "hrudayam", "manasu", "priya", "ప్రేమ", "హృదయం", "మనసు",
+    "pyaar", "pyar", "ishq", "mohabbat", "dil", "प्यार", "इश्क", "मोहब्बत", "दिल"
+  ],
+  "moon": [
+    "moon", "moonlight", "lunar", "crescent", "fullmoon",
+    "chandamama", "chandra", "chandrudu", "vennela", "జాబిల్లి", "చందమామ", "చంద్రుడు", "వెన్నెల",
+    "chaand", "chand", "chandni", "mahtaab", "चाँद", "चांद", "चाँदनी", "चांदनी"
+  ],
+  "star": [
+    "star", "stars", "starlight", "starry", "twinkle", "galaxy", "constellation",
+    "nakshatram", "tara", "chukka", "chukkalu", "నక్షత్రం", "చుక్కలు", "తార",
+    "taara", "taare", "sitara", "sitaare", "तारा", "तारे", "सितारा", "सितारे"
+  ],
+  "fire": [
+    "fire", "flame", "flames", "ember", "embers", "burn", "burning", "spark", "sparks", "blaze",
+    "agni", "manta", "nippu", "jwaala", "అగ్ని", "మంట", "నిప్పు",
+    "aag", "agani", "shola", "chingari", "आग", "ज्वाला", "चिंगारी", "शोला"
+  ],
+  "night": [
+    "night", "midnight", "nighttime", "darkness", "dusk", "firefly", "fireflies", "shadows",
+    "raatri", "ratri", "nisi", "cheekati", "రాత్రి", "చీకటి", "నిశి",
+    "raat", "shab", "andhera", "jugnu", "रात", "अंधेरा", "जुगनू", "शब"
+  ],
+  "bird": [
+    "bird", "birds", "wings", "wing", "feather", "feathers", "fly", "flying", "dove", "sparrow",
+    "pakshi", "pakshulu", "pitta", "guvva", "పక్షి", "పక్షులు", "పిట్ట", "రెక్కలు",
+    "parinda", "parinde", "panchi", "chidiya", "pankh", "परिंदा", "पंछी", "चिड़िया", "पंख"
+  ],
+  "flower": [
+    "flower", "flowers", "petal", "petals", "bloom", "blossom", "rose", "lily", "lotus", "jasmine",
+    "puvvu", "puvvulu", "pushpam", "malle", "గులాబీ", "పువ్వు", "పువ్వులు", "మల్లె",
+    "phool", "gulaab", "gulab", "kamal", "pankhudi", "फूल", "गुलाब", "कमल", "कली"
+  ]
+}

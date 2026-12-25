@@ -9,6 +9,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Objects\objects.default.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="NAudio.Wasapi" Version="3.4.0" />
     <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>

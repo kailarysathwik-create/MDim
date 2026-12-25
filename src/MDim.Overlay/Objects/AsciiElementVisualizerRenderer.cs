@@ -8,20 +8,21 @@ using Vortice.Mathematics;
 namespace MDim.Overlay.Objects;
 
 /// <summary>
-/// Beat-locked grooving 3D ASCII musical note visualizer rendered natively via GlyphAtlas.
-/// Zero per-frame TextLayout, brush, or particle list allocations.
-/// Physics:
-/// - Alternates lean/roll/sway left-right strictly on each kick/beat.
-/// - Volume-preserving kick hop + squash & stretch spring.
-/// - 3-zone musical flex: Bass pumps notehead/belly, Mid bends spine/stem, High flares top flag/beam.
-/// - Crisp 16-band circular ASCII equalizer ring locked directly to FFT bins.
+/// 3D ASCII musical note visualizer where sound replaces the cursor:
+/// - Individual ASCII glyph particles scatter outward with velocity from beat/kick shockwaves
+///   and per-band FFT energy, then elastically spring back into the crisp 3D note shape.
+/// - Switching shapes or Auto-Cycle smoothly deforms and reforms the EXACT same pooled particles
+///   from the current 3D note into the next 3D note with a musical 3D swirl mid-morph.
+/// - Zero per-frame TextLayout, brush, or particle list allocations.
 /// </summary>
 public sealed class AsciiElementVisualizerRenderer : IDisposable
 {
     private const string AsciiCore = "@#%*";
     private const string AsciiRim = "*+~=";
     private const string AsciiShade = ":.-";
-    private const int EqSpokeCount = 32; // Mirrored 16 bands left & right
+    private const int ParticleCount = 460;
+    private const float AutoCycleIntervalSeconds = 9.0f;
+    private const float MorphDurationSeconds = 1.65f;
 
     private enum ParticleTier : byte
     {
@@ -30,22 +31,22 @@ public sealed class AsciiElementVisualizerRenderer : IDisposable
         Rim = 2
     }
 
-    private readonly struct NoteParticle
+    private readonly struct ShapeSlot
     {
-        public readonly float Bx;
-        public readonly float By;
-        public readonly float Bz;
+        public readonly float X;
+        public readonly float Y;
+        public readonly float Z;
         public readonly char Ch;
         public readonly ParticleTier Tier;
         public readonly float GlitterPhase;
         public readonly float SizeFactor;
         public readonly byte BandIndex;
 
-        public NoteParticle(float bx, float by, float bz, char ch, ParticleTier tier, float glitterPhase, float sizeFactor, byte bandIndex)
+        public ShapeSlot(float x, float y, float z, char ch, ParticleTier tier, float glitterPhase, float sizeFactor, byte bandIndex)
         {
-            Bx = bx;
-            By = by;
-            Bz = bz;
+            X = x;
+            Y = y;
+            Z = z;
             Ch = ch;
             Tier = tier;
             GlitterPhase = glitterPhase;
@@ -54,21 +55,45 @@ public sealed class AsciiElementVisualizerRenderer : IDisposable
         }
     }
 
+    private struct ParticleState
+    {
+        public float Ox;
+        public float Oy;
+        public float Oz;
+        public float Vx;
+        public float Vy;
+        public float Vz;
+        public float DirX;
+        public float DirY;
+        public float DirZ;
+    }
+
     private struct ProjectedParticle
     {
         public float X;
         public float Y;
         public float Z;
         public float Scale;
-        public float Energy;
-        public int ParticleIndex;
+        public float DispNorm;
+        public float Band;
+        public int Index;
     }
 
-    private readonly NoteParticle[] _trebleParticles;
-    private readonly NoteParticle[] _eighthParticles;
-    private readonly NoteParticle[] _beamedParticles;
-    private readonly ProjectedParticle[] _projected;
+    private readonly ShapeSlot[] _trebleSlots;
+    private readonly ShapeSlot[] _eighthSlots;
+    private readonly ShapeSlot[] _beamedSlots;
+    private readonly ParticleState[] _states = new ParticleState[ParticleCount];
+    private readonly ProjectedParticle[] _projected = new ProjectedParticle[ParticleCount];
     private readonly float[] _smoothBands = new float[16];
+
+    private AsciiElementShape _fromShape = AsciiElementShape.TrebleClef;
+    private AsciiElementShape _toShape = AsciiElementShape.TrebleClef;
+    private float _morphProgress = 1f;
+    private float _autoTimer;
+    private int _autoStep;
+    private int _lastTrackGen = int.MinValue;
+    private AsciiElementShape _lastConfiguredShape = AsciiElementShape.TrebleClef;
+    private bool _initialized;
 
     private float _smoothBass;
     private float _smoothMid;
@@ -76,20 +101,7 @@ public sealed class AsciiElementVisualizerRenderer : IDisposable
     private float _beatPulse;
     private float _time;
 
-    // Beat-locked groove spring state (head-bob, alternating sway, hop + squash/stretch)
-    private float _grooveDir = 1f;
-    private float _swayPos;
-    private float _swayVel;
-    private float _rollPos;
-    private float _rollVel;
-    private float _yawPos;
-    private float _yawVel;
-    private float _hopPos;
-    private float _hopVel;
-    private float _squashPos;
-    private float _squashVel;
-
-    // Cached D2D haze brush (reused across frames)
+    // Cached D2D haze brush
     private ID2D1DeviceContext? _cachedCtx;
     private ID2D1RadialGradientBrush? _hazeBrush;
     private ID2D1GradientStopCollection? _hazeStops;
@@ -99,12 +111,21 @@ public sealed class AsciiElementVisualizerRenderer : IDisposable
 
     public AsciiElementVisualizerRenderer()
     {
-        _trebleParticles = BuildTrebleClef();
-        _eighthParticles = BuildEighthNote();
-        _beamedParticles = BuildBeamedNotes();
+        _trebleSlots = NormalizeToCount(BuildTrebleClef(), ParticleCount);
+        _eighthSlots = NormalizeToCount(BuildEighthNote(), ParticleCount);
+        _beamedSlots = NormalizeToCount(BuildBeamedNotes(), ParticleCount);
 
-        int maxCount = Math.Max(_trebleParticles.Length, Math.Max(_eighthParticles.Length, _beamedParticles.Length));
-        _projected = new ProjectedParticle[maxCount];
+        // Precompute deterministic radial scatter unit directions per particle
+        var rng = new Random(1337);
+        for (int i = 0; i < ParticleCount; i++)
+        {
+            float a = (float)(rng.NextDouble() * MathF.Tau);
+            float z = (float)(rng.NextDouble() * 2.0 - 1.0);
+            float r = MathF.Sqrt(Math.Max(0.05f, 1f - z * z));
+            _states[i].DirX = MathF.Cos(a) * r;
+            _states[i].DirY = MathF.Sin(a) * r;
+            _states[i].DirZ = z;
+        }
     }
 
     public static AsciiElementShape ResolveActiveShape(AsciiElementShape configured, int trackGeneration)
@@ -121,6 +142,32 @@ public sealed class AsciiElementVisualizerRenderer : IDisposable
         };
     }
 
+    private ShapeSlot[] GetSlots(AsciiElementShape shape) => shape switch
+    {
+        AsciiElementShape.EighthNote => _eighthSlots,
+        AsciiElementShape.BeamedNotes => _beamedSlots,
+        _ => _trebleSlots
+    };
+
+    private void StartMorphTo(AsciiElementShape next)
+    {
+        if (next == _toShape)
+            return;
+
+        _fromShape = _toShape;
+        _toShape = next;
+        _morphProgress = 0f;
+
+        // Give particles a subtle initial unravelling swirl velocity as they deform into the next note
+        for (int i = 0; i < ParticleCount; i++)
+        {
+            ref var st = ref _states[i];
+            st.Vx += st.DirX * 0.65f;
+            st.Vy += st.DirY * 0.65f;
+            st.Vz += st.DirZ * 0.55f;
+        }
+    }
+
     public void Render(in D2DRenderContext ctx, bool heroMode)
     {
         if (_disposed || ctx.Atlas is null || !ctx.Atlas.IsReady)
@@ -132,12 +179,58 @@ public sealed class AsciiElementVisualizerRenderer : IDisposable
             return;
 
         float dt = Math.Clamp(frame.DeltaSeconds, 0f, 0.06f);
-        if (frame.IsPlaying)
-            _time += dt;
+        _time += frame.IsPlaying ? dt : dt * 0.35f;
 
-        // Snappy audio envelopes (fast attack to catch every kick, controlled musical release)
-        float attack = Math.Clamp(dt * 24f, 0f, 1f);
-        float decay = Math.Clamp(dt * 7.5f, 0f, 1f);
+        // Track shape selection / Auto-Cycle morphing
+        if (!_initialized)
+        {
+            _initialized = true;
+            _lastTrackGen = frame.TrackGeneration;
+            _lastConfiguredShape = frame.AsciiElementShape;
+            var initial = ResolveActiveShape(frame.AsciiElementShape, frame.TrackGeneration);
+            _fromShape = initial;
+            _toShape = initial;
+            _morphProgress = 1f;
+        }
+        else
+        {
+            if (frame.AsciiElementShape != _lastConfiguredShape)
+            {
+                _lastConfiguredShape = frame.AsciiElementShape;
+                _autoTimer = 0f;
+                var target = frame.AsciiElementShape == AsciiElementShape.AutoCycle
+                    ? CycleShape(_autoStep)
+                    : frame.AsciiElementShape;
+                StartMorphTo(target);
+            }
+            else if (frame.AsciiElementShape == AsciiElementShape.AutoCycle)
+            {
+                if (frame.TrackGeneration != _lastTrackGen)
+                {
+                    _lastTrackGen = frame.TrackGeneration;
+                    _autoTimer = 0f;
+                    _autoStep = (_autoStep + 1) % 3;
+                    StartMorphTo(CycleShape(_autoStep));
+                }
+                else if (frame.IsPlaying)
+                {
+                    _autoTimer += dt;
+                    if (_autoTimer >= AutoCycleIntervalSeconds)
+                    {
+                        _autoTimer = 0f;
+                        _autoStep = (_autoStep + 1) % 3;
+                        StartMorphTo(CycleShape(_autoStep));
+                    }
+                }
+            }
+        }
+
+        if (_morphProgress < 1f)
+            _morphProgress = Math.Min(1f, _morphProgress + dt / MorphDurationSeconds);
+
+        // Smooth audio envelopes
+        float attack = Math.Clamp(dt * 22f, 0f, 1f);
+        float decay = Math.Clamp(dt * 7.2f, 0f, 1f);
         _smoothBass = frame.BassLevel > _smoothBass
             ? _smoothBass + (frame.BassLevel - _smoothBass) * attack
             : _smoothBass + (frame.BassLevel - _smoothBass) * decay;
@@ -152,197 +245,191 @@ public sealed class AsciiElementVisualizerRenderer : IDisposable
         for (int i = 0; i < 16; i++)
         {
             float target = bands is not null && i < bands.Length ? Math.Clamp(bands[i], 0f, 1.5f) : 0f;
-            float rate = target > _smoothBands[i] ? 26f : 8.5f;
+            float rate = target > _smoothBands[i] ? 24f : 8.5f;
             _smoothBands[i] += (target - _smoothBands[i]) * Math.Clamp(dt * rate, 0f, 1f);
         }
 
-        // Beat kick impulse — flips groove direction left/right & triggers hop + squash/stretch!
         if (frame.BeatTriggered && frame.IsPlaying)
-        {
             _beatPulse = 1f;
-            _grooveDir = -_grooveDir;
-            float punch = 0.72f + _smoothBass * 0.55f;
-            _hopVel = -2.4f * punch;       // Sharp hop upward
-            _squashVel = 2.8f * punch;     // Punchy wider-shorter landing squash
-            _rollVel += _grooveDir * 2.1f * punch; // Crisp musical head-bob lean
-            _yawVel += _grooveDir * 2.8f * punch;  // Turn into the groove
-            _swayVel += _grooveDir * 1.4f * punch; // Step side-to-side
-        }
         else
-        {
-            _beatPulse = Math.Max(0f, _beatPulse - dt * 5.2f);
-        }
-
-        // Damped springs (rest at 0 cleanly when paused/quiet — no aimless floating!)
-        StepSpring(ref _hopPos, ref _hopVel, 0f, stiffness: 150f, damping: 14f, dt);
-        StepSpring(ref _squashPos, ref _squashVel, _smoothBass * 0.14f, stiffness: 190f, damping: 13f, dt);
-        StepSpring(ref _rollPos, ref _rollVel, _grooveDir * _smoothMid * 0.12f, stiffness: 95f, damping: 10f, dt);
-        StepSpring(ref _yawPos, ref _yawVel, _grooveDir * _smoothMid * 0.24f, stiffness: 70f, damping: 8.5f, dt);
-        StepSpring(ref _swayPos, ref _swayVel, _grooveDir * _smoothBass * 0.08f, stiffness: 85f, damping: 10f, dt);
+            _beatPulse = Math.Max(0f, _beatPulse - dt * 5.0f);
 
         float w = frame.ViewportWidth;
         float h = frame.ViewportHeight;
         float userSize = Math.Clamp(frame.AsciiElementSizeScale, 0.5f, 1.8f);
-        float unitScale = Math.Min(w, h) * (heroMode ? 0.25f : 0.29f) * userSize;
+        float unitScale = Math.Min(w, h) * (heroMode ? 0.27f : 0.31f) * userSize;
 
-        float cx = (frame.WorkAreaCenterX > 0 ? frame.WorkAreaCenterX : w * 0.5f) + _swayPos * unitScale * 0.35f;
+        float cx = frame.WorkAreaCenterX > 0 ? frame.WorkAreaCenterX : w * 0.5f;
         float cy = (frame.WorkAreaCenterY > 0 ? frame.WorkAreaCenterY : h * 0.5f)
                    + (heroMode ? 0f : frame.LyricVerticalPosition * (h * 0.22f))
-                   + _hopPos * unitScale * 0.18f;
+                   + MathF.Sin(_time * 1.05f) * 5f;
 
-        // Volume-preserving squash & stretch + bass pump
-        float bassPump = 1f + _smoothBass * 0.14f;
-        float sq = Math.Clamp(_squashPos, -0.22f, 0.28f);
-        float scaleX = bassPump * (1f + sq);
-        float scaleY = bassPump / (1f + sq);
-
-        float modeAlpha = heroMode ? 1.0f : 0.38f;
-        float nightAlpha = frame.NightModeActive ? 0.80f : 1.0f;
+        float modeAlpha = heroMode ? 1.0f : 0.40f;
+        float nightAlpha = frame.NightModeActive ? 0.82f : 1.0f;
         float alphaMaster = intensity * modeAlpha * nightAlpha * Math.Clamp(frame.LyricOpacity, 0f, 1f);
         if (alphaMaster <= 0.01f)
             return;
 
         EnsureBrushes(ctx.Canvas, frame.Color0);
 
-        // Beat-locked radial haze pulse (cached gradient brush — zero blur)
         if (_hazeBrush is not null)
         {
-            float hazeR = unitScale * (1.55f + _smoothBass * 0.45f + _beatPulse * 0.35f);
+            float hazeR = unitScale * (1.72f + _smoothBass * 0.36f + _beatPulse * 0.22f);
             _hazeBrush.Center = new Vector2(cx, cy);
             _hazeBrush.RadiusX = hazeR;
             _hazeBrush.RadiusY = hazeR;
-            _hazeBrush.Opacity = Math.Clamp((0.18f + _smoothBass * 0.38f + _beatPulse * 0.30f) * alphaMaster, 0f, 0.90f);
+            _hazeBrush.Opacity = Math.Clamp((0.20f + _smoothBass * 0.28f + _beatPulse * 0.24f) * alphaMaster, 0f, 0.86f);
             ctx.Canvas.FillEllipse(new Ellipse(new Vector2(cx, cy), hazeR, hazeR), _hazeBrush);
         }
 
-        var shape = ResolveActiveShape(frame.AsciiElementShape, frame.TrackGeneration);
-        var particles = shape switch
-        {
-            AsciiElementShape.EighthNote => _eighthParticles,
-            AsciiElementShape.BeamedNotes => _beamedParticles,
-            _ => _trebleParticles
-        };
-
-        // 3D groove rotation: beat-alternating lean (roll) + turn (yaw) + subtle bass nod (pitch)
-        float yaw = Math.Clamp(_yawPos, -0.68f, 0.68f);
-        float pitch = -0.06f + _smoothBass * 0.14f + _beatPulse * 0.09f;
-        float roll = Math.Clamp(_rollPos, -0.34f, 0.34f);
-
+        // Smooth 3D showcase rotation just like the website note
+        float yaw = MathF.Sin(_time * 0.50f) * 0.48f + 0.16f;
+        float pitch = MathF.Cos(_time * 0.36f) * 0.10f + 0.05f;
         float cosY = MathF.Cos(yaw), sinY = MathF.Sin(yaw);
         float cosX = MathF.Cos(pitch), sinX = MathF.Sin(pitch);
-        float cosZ = MathF.Cos(roll), sinZ = MathF.Sin(roll);
+
+        var fromSlots = GetSlots(_fromShape);
+        var toSlots = GetSlots(_toShape);
+
+        // Smoothstep morph progress + mid-morph swirl dispersion arc
+        float mEase = _morphProgress * _morphProgress * (3f - 2f * _morphProgress);
+        float midArc = MathF.Sin(_morphProgress * MathF.PI); // 0 -> 1 -> 0 while deforming!
+        float damp = MathF.Pow(0.055f, dt);
 
         var primary = frame.Color0;
         var secondary = frame.Color1;
         var deepShade = RgbColor.Lerp(primary, new RgbColor(0, 0, 0), 0.55f);
         var rimBright = RgbColor.Lerp(primary, RgbColor.White, 0.80f);
-        var coreLit = RgbColor.Lerp(primary, secondary, 0.30f);
+        var coreLit = RgbColor.Lerp(primary, secondary, 0.28f);
 
         ctx.Atlas.BeginBatch(ctx.Canvas, out var prevMode);
         try
         {
-            // Clean 16-band mirrored circular ASCII Equalizer ring surrounding the note
-            float eqBaseRadius = unitScale * (1.28f + _smoothBass * 0.10f);
-            float glyphEqH = Math.Clamp(Math.Min(w, h) / 76f, 8f, 14f) * MathF.Sqrt(userSize);
-            for (int s = 0; s < EqSpokeCount; s++)
+            for (int i = 0; i < ParticleCount; i++)
             {
-                int bandIdx = s < 16 ? s : (31 - s);
-                float val = _smoothBands[bandIdx];
-                if (val < 0.04f && !frame.IsPlaying)
-                    continue;
+                ref readonly var fa = ref fromSlots[i];
+                ref readonly var tb = ref toSlots[i];
+                ref var st = ref _states[i];
 
-                float angle = (s / (float)EqSpokeCount) * MathF.Tau - MathF.PI * 0.5f;
-                float dirX = MathF.Cos(angle);
-                float dirY = MathF.Sin(angle);
+                // Per-particle staggered morph timing so the note unravels organically and reforms!
+                float stagger = (i % 19) / 19f * 0.28f;
+                float localM = Math.Clamp((_morphProgress - stagger * 0.6f) / (1f - stagger * 0.6f), 0f, 1f);
+                float lmEase = localM * localM * (3f - 2f * localM);
 
-                int dots = 1 + (int)MathF.Min(4f, val * 4.5f);
-                for (int d = 0; d < dots; d++)
+                // Interpolated 3D target position on the note
+                float tx = fa.X + (tb.X - fa.X) * lmEase;
+                float ty = fa.Y + (tb.Y - fa.Y) * lmEase;
+                float tz = fa.Z + (tb.Z - fa.Z) * lmEase;
+
+                // Subtle 3D vortex swirl mid-morph as one note deforms into the next
+                if (midArc > 0.001f)
                 {
-                    float r = eqBaseRadius + d * glyphEqH * 0.95f + val * unitScale * 0.18f;
-                    float px = cx + dirX * r;
-                    float py = cy + dirY * r;
-                    char eqCh = d == dots - 1 ? (val > 0.55f ? '*' : '+') : (d == 0 ? ':' : '|');
-                    var eqCol = d == dots - 1 && val > 0.5f ? RgbColor.White : (val > 0.35f ? secondary : primary);
-                    float eqA = Math.Clamp((0.20f + val * 0.72f) * (1f - d * 0.14f) * alphaMaster, 0f, 1f);
-                    float gw = glyphEqH * 0.60f;
-                    ctx.Atlas.DrawChar(ctx.Canvas, eqCh, px - gw * 0.5f, py - glyphEqH * 0.5f, gw, glyphEqH,
-                        new Color4(eqCol.Rf, eqCol.Gf, eqCol.Bf, eqA));
+                    float swirlA = midArc * 1.65f * ((i & 1) == 0 ? 1f : -1f);
+                    float sc = MathF.Cos(swirlA);
+                    float ss = MathF.Sin(swirlA);
+                    float rx = tx * sc - tz * ss;
+                    float rz = tx * ss + tz * sc;
+                    float puff = midArc * 0.28f;
+                    tx = rx + st.DirX * puff;
+                    ty += st.DirY * puff * 0.65f;
+                    tz = rz + st.DirZ * puff;
                 }
-            }
 
-            // Project note particles with 3-zone musical flex (bass head, mid whip, high flare)
-            int count = particles.Length;
-            for (int i = 0; i < count; i++)
-            {
-                ref readonly var p = ref particles[i];
-                float bandVal = _smoothBands[p.BandIndex];
+                // SOUND REPLACES CURSOR:
+                // Live FFT band energy & beat shockwaves scatter individual ASCII particles outward,
+                // then elastic springs pull them cleanly right back into the note shape!
+                float bandVal = _smoothBands[tb.BandIndex];
+                if (frame.IsPlaying)
+                {
+                    float radialLen = MathF.Sqrt(tx * tx + ty * ty + tz * tz);
+                    float outX = radialLen > 0.05f ? tx / radialLen : st.DirX;
+                    float outY = radialLen > 0.05f ? ty / radialLen : st.DirY;
+                    float outZ = radialLen > 0.05f ? tz / radialLen : st.DirZ;
 
-                // yNorm: 0 at top (flag/beam/upper loop), 1 at bottom (notehead/belly)
-                float yNorm = Math.Clamp((p.By + 1.15f) / 2.3f, 0f, 1f);
-                float lowWeight = Math.Clamp((yNorm - 0.52f) / 0.48f, 0f, 1f);
-                float midWeight = 1f - MathF.Abs(yNorm - 0.5f) * 2f;
-                float highWeight = Math.Clamp((0.48f - yNorm) / 0.48f, 0f, 1f);
+                    if (frame.BeatTriggered)
+                    {
+                        float kickForce = (1.6f + _smoothBass * 2.8f) * (0.65f + bandVal * 0.9f);
+                        st.Vx += (outX * 0.72f + st.DirX * 0.28f) * kickForce;
+                        st.Vy += (outY * 0.72f + st.DirY * 0.28f) * kickForce;
+                        st.Vz += (outZ * 0.72f + st.DirZ * 0.28f) * kickForce;
+                    }
 
-                // Bass physically pumps lower notehead outward; Mid whips stem sideways; High flares top flag!
-                float headPump = 1f + lowWeight * (_smoothBass * 0.28f + bandVal * 0.18f);
-                float stemBend = midWeight * _grooveDir * (_smoothMid * 0.14f + MathF.Sin(_time * 8f + p.By * 2.5f) * _smoothMid * 0.08f);
-                float topFlare = 1f + highWeight * (_smoothHigh * 0.22f + bandVal * 0.15f);
+                    // Continuous subtle scatter pressure driven directly by each glyph's frequency band
+                    if (bandVal > 0.24f)
+                    {
+                        float push = (bandVal - 0.24f) * 3.8f * dt;
+                        st.Vx += (outX * 0.65f + st.DirX * 0.35f) * push;
+                        st.Vy += (outY * 0.65f + st.DirY * 0.35f) * push;
+                        st.Vz += (outZ * 0.65f + st.DirZ * 0.35f) * push;
+                    }
+                }
 
-                float bx = p.Bx * scaleX * headPump * topFlare + stemBend;
-                float by = p.By * scaleY * (1f + highWeight * _smoothHigh * 0.06f);
-                float bz = p.Bz * (1f + bandVal * 0.22f);
+                // Elastic spring return — exact same silky feel as cursor scatter returning to place!
+                st.Vx += -st.Ox * 30f * dt;
+                st.Vy += -st.Oy * 30f * dt;
+                st.Vz += -st.Oz * 30f * dt;
+                st.Vx *= damp;
+                st.Vy *= damp;
+                st.Vz *= damp;
+                st.Ox = Math.Clamp(st.Ox + st.Vx * dt, -0.95f, 0.95f);
+                st.Oy = Math.Clamp(st.Oy + st.Vy * dt, -0.95f, 0.95f);
+                st.Oz = Math.Clamp(st.Oz + st.Vz * dt, -0.95f, 0.95f);
 
-                // Rotate around Y (groove turn), X (kick nod), then Z (head-bob lean)
+                float bx = tx + st.Ox;
+                float by = ty + st.Oy;
+                float bz = tz + st.Oz;
+
                 float x1 = bx * cosY + bz * sinY;
                 float z1 = -bx * sinY + bz * cosY;
                 float y2 = by * cosX - z1 * sinX;
                 float z2 = by * sinX + z1 * cosX;
-                float xr = x1 * cosZ - y2 * sinZ;
-                float yr = x1 * sinZ + y2 * cosZ;
 
                 float persp = 3.2f / (3.2f - z2);
-                float zoneEnergy = lowWeight * _smoothBass + midWeight * _smoothMid + highWeight * _smoothHigh + bandVal * 0.45f;
+                float disp = MathF.Sqrt(st.Ox * st.Ox + st.Oy * st.Oy + st.Oz * st.Oz);
+
                 _projected[i] = new ProjectedParticle
                 {
-                    X = cx + xr * unitScale * persp,
-                    Y = cy + yr * unitScale * persp,
+                    X = cx + x1 * unitScale * persp,
+                    Y = cy + y2 * unitScale * persp,
                     Z = z2,
                     Scale = persp,
-                    Energy = Math.Clamp(zoneEnergy, 0f, 1.5f),
-                    ParticleIndex = i
+                    DispNorm = Math.Clamp(disp / 0.35f, 0f, 1f),
+                    Band = bandVal,
+                    Index = i
                 };
             }
 
-            Array.Sort(_projected, 0, count, ProjectedZComparer.Instance);
+            Array.Sort(_projected, 0, ParticleCount, ProjectedZComparer.Instance);
 
             float glyphBaseScale = Math.Clamp(Math.Min(w, h) / 70f, 9f, 17f) * (heroMode ? 1.0f : 0.92f) * MathF.Sqrt(userSize);
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < ParticleCount; i++)
             {
                 ref readonly var item = ref _projected[i];
-                ref readonly var p = ref particles[item.ParticleIndex];
+                ref readonly var p = ref (mEase >= 0.5f ? ref toSlots[item.Index] : ref fromSlots[item.Index]);
 
                 float depthNorm = Math.Clamp((item.Z + 0.65f) / 1.3f, 0f, 1f);
-                bool beatFlash = p.Tier == ParticleTier.Rim && (_beatPulse > 0.48f || item.Energy > 0.78f);
+                float twinkle = 0.5f + 0.5f * MathF.Sin(_time * 3.1f + p.GlitterPhase);
+                bool isLit = (p.Tier == ParticleTier.Rim && twinkle > 0.85f) || item.DispNorm > 0.55f || (midArc > 0.45f && p.Tier == ParticleTier.Rim);
 
-                float charH = glyphBaseScale * p.SizeFactor * item.Scale * (1f + item.Energy * 0.20f);
+                float charH = glyphBaseScale * p.SizeFactor * item.Scale * (1f + item.DispNorm * 0.16f + item.Band * 0.10f);
                 float charW = charH * 0.60f;
 
                 RgbColor rgb;
                 float alpha;
-                if (beatFlash)
+                if (isLit)
                 {
                     rgb = RgbColor.White;
-                    alpha = Math.Clamp((0.90f + _beatPulse * 0.10f) * alphaMaster, 0f, 1f);
+                    alpha = Math.Clamp((0.86f + item.DispNorm * 0.14f) * alphaMaster, 0f, 1f);
                 }
                 else if (p.Tier == ParticleTier.Core)
                 {
-                    rgb = depthNorm > 0.50f ? primary : coreLit;
-                    alpha = Math.Clamp((0.58f + depthNorm * 0.40f + item.Energy * 0.12f) * alphaMaster, 0f, 1f);
+                    rgb = depthNorm > 0.52f ? primary : coreLit;
+                    alpha = Math.Clamp((0.56f + depthNorm * 0.42f) * alphaMaster, 0f, 1f);
                 }
                 else if (p.Tier == ParticleTier.Rim)
                 {
-                    rgb = depthNorm > 0.46f ? rimBright : secondary;
-                    alpha = Math.Clamp((0.50f + depthNorm * 0.46f + item.Energy * 0.12f) * alphaMaster, 0f, 1f);
+                    rgb = depthNorm > 0.48f ? rimBright : secondary;
+                    alpha = Math.Clamp((0.48f + depthNorm * 0.48f) * alphaMaster, 0f, 1f);
                 }
                 else
                 {
@@ -366,11 +453,26 @@ public sealed class AsciiElementVisualizerRenderer : IDisposable
         }
     }
 
-    private static void StepSpring(ref float pos, ref float vel, float target, float stiffness, float damping, float dt)
+    private static AsciiElementShape CycleShape(int step) => (Math.Abs(step) % 3) switch
     {
-        float accel = stiffness * (target - pos) - damping * vel;
-        vel += accel * dt;
-        pos += vel * dt;
+        0 => AsciiElementShape.TrebleClef,
+        1 => AsciiElementShape.EighthNote,
+        _ => AsciiElementShape.BeamedNotes
+    };
+
+    private static ShapeSlot[] NormalizeToCount(List<ShapeSlot> raw, int targetCount)
+    {
+        var result = new ShapeSlot[targetCount];
+        if (raw.Count == 0)
+            return result;
+
+        for (int i = 0; i < targetCount; i++)
+        {
+            float pos = i * (raw.Count - 1) / (float)Math.Max(1, targetCount - 1);
+            int idx = Math.Clamp((int)MathF.Round(pos), 0, raw.Count - 1);
+            result[i] = raw[idx];
+        }
+        return result;
     }
 
     private void EnsureBrushes(ID2D1DeviceContext canvas, RgbColor primary)
@@ -455,7 +557,7 @@ public sealed class AsciiElementVisualizerRenderer : IDisposable
         return output;
     }
 
-    private static void AddParticle(List<NoteParticle> list, float bx, float by, float bz, ParticleTier tier, ref int idx, float sizeFactor = 1f)
+    private static void AddSlot(List<ShapeSlot> list, float x, float y, float z, ParticleTier tier, ref int idx, float sizeFactor = 1f)
     {
         string pool = tier switch
         {
@@ -470,14 +572,14 @@ public sealed class AsciiElementVisualizerRenderer : IDisposable
             ParticleTier.Core => 1.0f,
             _ => 0.84f
         };
-        byte band = (byte)Math.Clamp((int)((1.2f - by) / 2.4f * 16f), 0, 15); // Bottom=bass bands, Top=high bands!
-        list.Add(new NoteParticle(bx, by, bz, pool[idx % pool.Length], tier, phase, tierSize * sizeFactor, band));
+        byte band = (byte)Math.Clamp((int)((1.2f - y) / 2.4f * 16f), 0, 15);
+        list.Add(new ShapeSlot(x, y, z, pool[idx % pool.Length], tier, phase, tierSize * sizeFactor, band));
         idx++;
     }
 
-    private static NoteParticle[] BuildTrebleClef()
+    private static List<ShapeSlot> BuildTrebleClef()
     {
-        var list = new List<NoteParticle>(520);
+        var list = new List<ShapeSlot>(520);
         int idx = 0;
 
         var spiralPts = SampleCatmullRom(
@@ -520,7 +622,7 @@ public sealed class AsciiElementVisualizerRenderer : IDisposable
                     var tier = (sinA > 0.52f || cosA > 0.72f)
                         ? ParticleTier.Rim
                         : (sinA > -0.25f ? ParticleTier.Core : ParticleTier.Shade);
-                    AddParticle(list, p.X + nx * cosA * rad, p.Y + ny * cosA * rad, p.Z + sinA * rad * 1.15f, tier, ref idx);
+                    AddSlot(list, p.X + nx * cosA * rad, p.Y + ny * cosA * rad, p.Z + sinA * rad * 1.15f, tier, ref idx);
                 }
             }
         }
@@ -535,43 +637,43 @@ public sealed class AsciiElementVisualizerRenderer : IDisposable
             {
                 float a = (i / 7f) * MathF.Tau;
                 var tier = z > 0.04f ? ParticleTier.Rim : z >= -0.04f ? ParticleTier.Core : ParticleTier.Shade;
-                AddParticle(list, -0.32f + MathF.Cos(a) * 0.11f * zf, 0.94f + MathF.Sin(a) * 0.11f * zf, -0.06f + z, tier, ref idx, 1.05f);
+                AddSlot(list, -0.32f + MathF.Cos(a) * 0.11f * zf, 0.94f + MathF.Sin(a) * 0.11f * zf, -0.06f + z, tier, ref idx, 1.05f);
             }
         }
 
-        return list.ToArray();
+        return list;
     }
 
-    private static NoteParticle[] BuildEighthNote()
+    private static List<ShapeSlot> BuildEighthNote()
     {
-        var list = new List<NoteParticle>(420);
+        var list = new List<ShapeSlot>(460);
         int idx = 0;
 
         foreach (float z in new[] { -0.24f, -0.12f, 0f, 0.12f, 0.24f })
         {
             float zf = MathF.Sqrt(Math.Max(0.1f, 1f - (z / 0.28f) * (z / 0.28f)));
-            for (float r = 0.28f; r <= 1.01f; r += 0.34f)
+            for (float r = 0.26f; r <= 1.01f; r += 0.30f)
             {
-                int cnt = Math.Max(6, (int)MathF.Round(15f * r * zf));
+                int cnt = Math.Max(6, (int)MathF.Round(16f * r * zf));
                 for (int i = 0; i < cnt; i++)
                 {
                     float a = (i / (float)cnt) * MathF.Tau + z * 2f;
                     float ex = MathF.Cos(a) * 0.54f * r * zf;
                     float ey = MathF.Sin(a) * 0.36f * r * zf;
                     var tier = r > 0.80f ? ParticleTier.Rim : z >= 0f ? ParticleTier.Core : ParticleTier.Shade;
-                    AddParticle(list, ex * 0.9f - ey * 0.43f - 0.16f, ex * 0.43f + ey * 0.9f + 0.62f, z, tier, ref idx);
+                    AddSlot(list, ex * 0.9f - ey * 0.43f - 0.16f, ex * 0.43f + ey * 0.9f + 0.62f, z, tier, ref idx);
                 }
             }
         }
 
-        for (float t = 0f; t <= 1.001f; t += 0.06f)
+        for (float t = 0f; t <= 1.001f; t += 0.055f)
         {
             float y = 0.56f - t * 1.54f;
             for (int s = 0; s < 6; s++)
             {
                 float a = (s / 6f) * MathF.Tau;
                 var tier = s == 1 || s == 2 ? ParticleTier.Rim : MathF.Sin(a) > -0.05f ? ParticleTier.Core : ParticleTier.Shade;
-                AddParticle(list, 0.30f + MathF.Cos(a) * 0.085f, y, MathF.Sin(a) * 0.10f, tier, ref idx);
+                AddSlot(list, 0.30f + MathF.Cos(a) * 0.085f, y, MathF.Sin(a) * 0.10f, tier, ref idx);
             }
         }
 
@@ -581,19 +683,19 @@ public sealed class AsciiElementVisualizerRenderer : IDisposable
             float fy = -0.96f + u * 0.90f + MathF.Pow(u, 2.2f) * 0.24f;
             float fz = MathF.Sin(u * MathF.PI) * 0.22f;
             float rw = (1f - MathF.Abs(u - 0.42f) * 0.95f) * 0.25f + 0.08f;
-            for (float v = -1f; v <= 1.01f; v += 0.5f)
+            for (float v = -1f; v <= 1.01f; v += 0.48f)
             {
                 var tier = MathF.Abs(v) > 0.75f ? ParticleTier.Rim : v < 0f ? ParticleTier.Core : ParticleTier.Shade;
-                AddParticle(list, fx + v * 0.04f, fy + v * rw * 0.62f, fz + v * 0.08f, tier, ref idx);
+                AddSlot(list, fx + v * 0.04f, fy + v * rw * 0.62f, fz + v * 0.08f, tier, ref idx);
             }
         }
 
-        return list.ToArray();
+        return list;
     }
 
-    private static NoteParticle[] BuildBeamedNotes()
+    private static List<ShapeSlot> BuildBeamedNotes()
     {
-        var list = new List<NoteParticle>(480);
+        var list = new List<ShapeSlot>(500);
         int idx = 0;
 
         (float hx, float hy)[] heads = [(-0.58f, 0.68f), (0.44f, 0.46f)];
@@ -611,7 +713,7 @@ public sealed class AsciiElementVisualizerRenderer : IDisposable
                         float ex = MathF.Cos(a) * 0.42f * r * zf;
                         float ey = MathF.Sin(a) * 0.29f * r * zf;
                         var tier = r > 0.78f ? ParticleTier.Rim : z >= 0f ? ParticleTier.Core : ParticleTier.Shade;
-                        AddParticle(list, hx + ex * 0.9f - ey * 0.42f, hy + ex * 0.42f + ey * 0.9f, z, tier, ref idx);
+                        AddSlot(list, hx + ex * 0.9f - ey * 0.42f, hy + ex * 0.42f + ey * 0.9f, z, tier, ref idx);
                     }
                 }
             }
@@ -627,7 +729,7 @@ public sealed class AsciiElementVisualizerRenderer : IDisposable
                 {
                     float a = (s / 5f) * MathF.Tau;
                     var tier = s == 1 ? ParticleTier.Rim : MathF.Sin(a) > 0f ? ParticleTier.Core : ParticleTier.Shade;
-                    AddParticle(list, sx + MathF.Cos(a) * 0.075f, y, MathF.Sin(a) * 0.085f, tier, ref idx);
+                    AddSlot(list, sx + MathF.Cos(a) * 0.075f, y, MathF.Sin(a) * 0.085f, tier, ref idx);
                 }
             }
         }
@@ -643,12 +745,12 @@ public sealed class AsciiElementVisualizerRenderer : IDisposable
                     for (float z = -0.10f; z <= 0.101f; z += 0.10f)
                     {
                         var tier = v < -0.04f || z > 0.05f ? ParticleTier.Rim : z >= 0f ? ParticleTier.Core : ParticleTier.Shade;
-                        AddParticle(list, bx, by + v, z, tier, ref idx);
+                        AddSlot(list, bx, by + v, z, tier, ref idx);
                     }
                 }
             }
         }
 
-        return list.ToArray();
+        return list;
     }
 }

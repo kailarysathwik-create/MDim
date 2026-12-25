@@ -5,21 +5,37 @@ import type { AudioSample } from "../core/audio";
 gsap.registerPlugin(ScrollTrigger);
 
 type NoteShape = "treble" | "eighth" | "beamed" | "auto";
+type ConcreteShape = Exclude<NoteShape, "auto">;
 
-interface VizParticle {
-  bx: number;
-  by: number;
-  bz: number;
+interface ShapeSlot {
+  x: number;
+  y: number;
+  z: number;
   ch: string;
   tier: "core" | "rim" | "shade";
+  glitterPhase: number;
   size: number;
   band: number;
+}
+
+interface ParticleState {
+  ox: number;
+  oy: number;
+  oz: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  dirX: number;
+  dirY: number;
+  dirZ: number;
 }
 
 const ASCII_CORE = "@#%*";
 const ASCII_RIM = "*+~=";
 const ASCII_SHADE = ":.-";
-const EQ_SPOKES = 32;
+const PARTICLE_COUNT = 460;
+const AUTO_CYCLE_SECONDS = 5.5;
+const MORPH_DURATION_SECONDS = 1.55;
 
 function sampleCatmullRom(pts: [number, number, number][], samplesPerSeg: number): [number, number, number][] {
   const out: [number, number, number][] = [];
@@ -46,21 +62,31 @@ function sampleCatmullRom(pts: [number, number, number][], samplesPerSeg: number
   return out;
 }
 
-function makeParticle(bx: number, by: number, bz: number, tier: VizParticle["tier"], idx: number, boost = 0): VizParticle {
+function makeSlot(x: number, y: number, z: number, tier: ShapeSlot["tier"], idx: number, boost = 0): ShapeSlot {
   const pool = tier === "core" ? ASCII_CORE : tier === "rim" ? ASCII_RIM : ASCII_SHADE;
   return {
-    bx,
-    by,
-    bz,
+    x,
+    y,
+    z,
     ch: pool[idx % pool.length],
     tier,
+    glitterPhase: (idx * 0.71) % (Math.PI * 2),
     size: (tier === "rim" ? 13 : tier === "core" ? 11.5 : 9.5) + boost,
-    band: Math.max(0, Math.min(15, Math.floor(((1.2 - by) / 2.4) * 16))) // Bottom=bass, Top=highs
+    band: Math.max(0, Math.min(15, Math.floor(((1.2 - y) / 2.4) * 16)))
   };
 }
 
-function buildTrebleClef(): VizParticle[] {
-  const list: VizParticle[] = [];
+function normalizeToCount(raw: ShapeSlot[], count: number): ShapeSlot[] {
+  const result: ShapeSlot[] = [];
+  for (let i = 0; i < count; i++) {
+    const pos = (i * (raw.length - 1)) / Math.max(1, count - 1);
+    result.push(raw[Math.max(0, Math.min(raw.length - 1, Math.round(pos)))]);
+  }
+  return result;
+}
+
+function buildTrebleClef(): ShapeSlot[] {
+  const list: ShapeSlot[] = [];
   let idx = 0;
 
   const spiral = sampleCatmullRom(
@@ -99,8 +125,8 @@ function buildTrebleClef(): VizParticle[] {
         const a = (s / ringPts) * Math.PI * 2 + u * 1.4;
         const ca = Math.cos(a);
         const sa = Math.sin(a);
-        const tier: VizParticle["tier"] = sa > 0.52 || ca > 0.72 ? "rim" : sa > -0.25 ? "core" : "shade";
-        list.push(makeParticle(p[0] + nx * ca * rad, p[1] + ny * ca * rad, p[2] + sa * rad * 1.15, tier, idx++));
+        const tier: ShapeSlot["tier"] = sa > 0.52 || ca > 0.72 ? "rim" : sa > -0.25 ? "core" : "shade";
+        list.push(makeSlot(p[0] + nx * ca * rad, p[1] + ny * ca * rad, p[2] + sa * rad * 1.15, tier, idx++));
       }
     }
   };
@@ -112,15 +138,15 @@ function buildTrebleClef(): VizParticle[] {
     const zf = Math.sqrt(Math.max(0.2, 1 - (z / 0.16) ** 2));
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
-      const tier: VizParticle["tier"] = z > 0.04 ? "rim" : z >= -0.04 ? "core" : "shade";
-      list.push(makeParticle(-0.32 + Math.cos(a) * 0.11 * zf, 0.94 + Math.sin(a) * 0.11 * zf, -0.06 + z, tier, idx++, 0.6));
+      const tier: ShapeSlot["tier"] = z > 0.04 ? "rim" : z >= -0.04 ? "core" : "shade";
+      list.push(makeSlot(-0.32 + Math.cos(a) * 0.11 * zf, 0.94 + Math.sin(a) * 0.11 * zf, -0.06 + z, tier, idx++, 0.6));
     }
   }
   return list;
 }
 
-function buildEighthNote(): VizParticle[] {
-  const list: VizParticle[] = [];
+function buildEighthNote(): ShapeSlot[] {
+  const list: ShapeSlot[] = [];
   let idx = 0;
 
   for (const z of [-0.24, -0.12, 0, 0.12, 0.24]) {
@@ -131,8 +157,8 @@ function buildEighthNote(): VizParticle[] {
         const a = (i / cnt) * Math.PI * 2 + z * 2;
         const ex = Math.cos(a) * 0.55 * r * zf;
         const ey = Math.sin(a) * 0.36 * r * zf;
-        const tier: VizParticle["tier"] = r > 0.8 ? "rim" : z >= 0 ? "core" : "shade";
-        list.push(makeParticle(ex * 0.9 - ey * 0.43 - 0.16, ex * 0.43 + ey * 0.9 + 0.62, z, tier, idx++));
+        const tier: ShapeSlot["tier"] = r > 0.8 ? "rim" : z >= 0 ? "core" : "shade";
+        list.push(makeSlot(ex * 0.9 - ey * 0.43 - 0.16, ex * 0.43 + ey * 0.9 + 0.62, z, tier, idx++));
       }
     }
   }
@@ -141,8 +167,8 @@ function buildEighthNote(): VizParticle[] {
     const y = 0.56 - t * 1.54;
     for (let s = 0; s < 7; s++) {
       const a = (s / 7) * Math.PI * 2;
-      const tier: VizParticle["tier"] = s === 1 || s === 2 ? "rim" : Math.sin(a) > -0.05 ? "core" : "shade";
-      list.push(makeParticle(0.3 + Math.cos(a) * 0.09, y, Math.sin(a) * 0.1, tier, idx++));
+      const tier: ShapeSlot["tier"] = s === 1 || s === 2 ? "rim" : Math.sin(a) > -0.05 ? "core" : "shade";
+      list.push(makeSlot(0.3 + Math.cos(a) * 0.09, y, Math.sin(a) * 0.1, tier, idx++));
     }
   }
 
@@ -152,15 +178,15 @@ function buildEighthNote(): VizParticle[] {
     const fz = Math.sin(u * Math.PI) * 0.22;
     const rw = (1 - Math.abs(u - 0.42) * 0.95) * 0.25 + 0.08;
     for (let v = -1; v <= 1.01; v += 0.48) {
-      const tier: VizParticle["tier"] = Math.abs(v) > 0.75 ? "rim" : v < 0 ? "core" : "shade";
-      list.push(makeParticle(fx + v * 0.04, fy + v * rw * 0.62, fz + v * 0.08, tier, idx++));
+      const tier: ShapeSlot["tier"] = Math.abs(v) > 0.75 ? "rim" : v < 0 ? "core" : "shade";
+      list.push(makeSlot(fx + v * 0.04, fy + v * rw * 0.62, fz + v * 0.08, tier, idx++));
     }
   }
   return list;
 }
 
-function buildBeamedNotes(): VizParticle[] {
-  const list: VizParticle[] = [];
+function buildBeamedNotes(): ShapeSlot[] {
+  const list: ShapeSlot[] = [];
   let idx = 0;
 
   const heads: [number, number][] = [[-0.58, 0.68], [0.44, 0.46]];
@@ -173,8 +199,8 @@ function buildBeamedNotes(): VizParticle[] {
           const a = (i / cnt) * Math.PI * 2;
           const ex = Math.cos(a) * 0.42 * r * zf;
           const ey = Math.sin(a) * 0.29 * r * zf;
-          const tier: VizParticle["tier"] = r > 0.78 ? "rim" : z >= 0 ? "core" : "shade";
-          list.push(makeParticle(hx + ex * 0.9 - ey * 0.42, hy + ex * 0.42 + ey * 0.9, z, tier, idx++));
+          const tier: ShapeSlot["tier"] = r > 0.78 ? "rim" : z >= 0 ? "core" : "shade";
+          list.push(makeSlot(hx + ex * 0.9 - ey * 0.42, hy + ex * 0.42 + ey * 0.9, z, tier, idx++));
         }
       }
     }
@@ -186,8 +212,8 @@ function buildBeamedNotes(): VizParticle[] {
       const y = y0 + (y1 - y0) * t;
       for (let s = 0; s < 6; s++) {
         const a = (s / 6) * Math.PI * 2;
-        const tier: VizParticle["tier"] = s === 1 ? "rim" : Math.sin(a) > 0 ? "core" : "shade";
-        list.push(makeParticle(sx + Math.cos(a) * 0.075, y, Math.sin(a) * 0.085, tier, idx++));
+        const tier: ShapeSlot["tier"] = s === 1 ? "rim" : Math.sin(a) > 0 ? "core" : "shade";
+        list.push(makeSlot(sx + Math.cos(a) * 0.075, y, Math.sin(a) * 0.085, tier, idx++));
       }
     }
   }
@@ -198,8 +224,8 @@ function buildBeamedNotes(): VizParticle[] {
       const by = -0.76 - u * 0.26 + bOff;
       for (let v = -0.09; v <= 0.091; v += 0.09) {
         for (let z = -0.1; z <= 0.101; z += 0.1) {
-          const tier: VizParticle["tier"] = v < -0.04 || z > 0.05 ? "rim" : z >= 0 ? "core" : "shade";
-          list.push(makeParticle(bx, by + v, z, tier, idx++));
+          const tier: ShapeSlot["tier"] = v < -0.04 || z > 0.05 ? "rim" : z >= 0 ? "core" : "shade";
+          list.push(makeSlot(bx, by + v, z, tier, idx++));
         }
       }
     }
@@ -209,12 +235,6 @@ function buildBeamedNotes(): VizParticle[] {
 
 export interface AsciiVisualizerSectionController {
   update: (dt: number, sample: AudioSample) => void;
-}
-
-function stepSpring(state: { pos: number; vel: number }, target: number, k: number, d: number, dt: number): void {
-  const accel = k * (target - state.pos) - d * state.vel;
-  state.vel += accel * dt;
-  state.pos += state.vel * dt;
 }
 
 export function mountAsciiVisualizerSection(): AsciiVisualizerSectionController {
@@ -228,50 +248,74 @@ export function mountAsciiVisualizerSection(): AsciiVisualizerSectionController 
   if (!ctx) return { update: () => {} };
 
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const shapeSets: Record<Exclude<NoteShape, "auto">, VizParticle[]> = {
-    treble: buildTrebleClef(),
-    eighth: buildEighthNote(),
-    beamed: buildBeamedNotes()
+  const shapeSets: Record<ConcreteShape, ShapeSlot[]> = {
+    treble: normalizeToCount(buildTrebleClef(), PARTICLE_COUNT),
+    eighth: normalizeToCount(buildEighthNote(), PARTICLE_COUNT),
+    beamed: normalizeToCount(buildBeamedNotes(), PARTICLE_COUNT)
   };
 
+  // Precomputed deterministic scatter directions
+  const states: ParticleState[] = Array.from({ length: PARTICLE_COUNT }, (_, i) => {
+    const a = ((i * 2.399963) % (Math.PI * 2));
+    const z = ((i * 0.618034) % 1) * 2 - 1;
+    const r = Math.sqrt(Math.max(0.05, 1 - z * z));
+    return { ox: 0, oy: 0, oz: 0, vx: 0, vy: 0, vz: 0, dirX: Math.cos(a) * r, dirY: Math.sin(a) * r, dirZ: z };
+  });
+
+  const order: ConcreteShape[] = ["treble", "eighth", "beamed"];
   let activeMode: NoteShape = "treble";
+  let fromShape: ConcreteShape = "treble";
+  let toShape: ConcreteShape = "treble";
+  let morphProgress = 1;
   let autoIndex = 0;
-  let beatCount = 0;
+  let autoTimer = 0;
   let beatPulse = 0;
-  let grooveDir = 1;
   let time = 0;
   let width = 460;
   let height = 460;
   let isVisible = false;
 
-  // Beat-locked groove springs (same physics as MDim desktop app)
-  const hop = { pos: 0, vel: 0 };
-  const squash = { pos: 0, vel: 0 };
-  const roll = { pos: 0, vel: 0 };
-  const yaw = { pos: 0, vel: 0 };
-  const sway = { pos: 0, vel: 0 };
-
-  const triggerKick = (power: number) => {
-    beatPulse = 1;
-    grooveDir = -grooveDir;
-    hop.vel = -2.4 * power;
-    squash.vel = 2.8 * power;
-    roll.vel += grooveDir * 2.1 * power;
-    yaw.vel += grooveDir * 2.8 * power;
-    sway.vel += grooveDir * 1.4 * power;
+  const startMorphTo = (next: ConcreteShape) => {
+    if (next === toShape) return;
+    fromShape = toShape;
+    toShape = next;
+    morphProgress = 0;
+    for (let i = 0; i < PARTICLE_COUNT; i++) {
+      const st = states[i];
+      st.vx += st.dirX * 0.65;
+      st.vy += st.dirY * 0.65;
+      st.vz += st.dirZ * 0.55;
+    }
   };
 
-  const order: Exclude<NoteShape, "auto">[] = ["treble", "eighth", "beamed"];
+  const triggerSoundShockwave = (power: number) => {
+    beatPulse = 1;
+    const toSlots = shapeSets[toShape];
+    for (let i = 0; i < PARTICLE_COUNT; i++) {
+      const st = states[i];
+      const p = toSlots[i];
+      const len = Math.hypot(p.x, p.y, p.z) || 1;
+      const force = power * (0.75 + ((i * 13) % 7) * 0.08);
+      st.vx += ((p.x / len) * 0.72 + st.dirX * 0.28) * force;
+      st.vy += ((p.y / len) * 0.72 + st.dirY * 0.28) * force;
+      st.vz += ((p.z / len) * 0.72 + st.dirZ * 0.28) * force;
+    }
+  };
 
   const setActiveMode = (mode: NoteShape) => {
     activeMode = mode;
-    beatCount = 0;
+    autoTimer = 0;
     buttons.forEach((b) => {
       const on = b.dataset.note === mode;
       b.classList.toggle("active", on);
       b.setAttribute("aria-pressed", String(on));
     });
-    if (!reduced) triggerKick(0.85);
+    if (mode === "auto") {
+      autoIndex = (order.indexOf(toShape) + 1) % order.length;
+      startMorphTo(order[autoIndex]);
+    } else {
+      startMorphTo(mode);
+    }
   };
 
   buttons.forEach((btn) => {
@@ -281,9 +325,9 @@ export function mountAsciiVisualizerSection(): AsciiVisualizerSectionController 
     });
   });
 
-  // Manual click grooves the note like a drum pad!
+  // Clicking the note fires a manual sound-style shockwave!
   canvas.addEventListener("pointerdown", () => {
-    if (!reduced) triggerKick(1.1);
+    if (!reduced) triggerSoundShockwave(2.8);
   }, { passive: true });
 
   const resize = () => {
@@ -327,129 +371,128 @@ export function mountAsciiVisualizerSection(): AsciiVisualizerSectionController 
   return {
     update(dt: number, sample: AudioSample) {
       if (!isVisible) return;
-      time += dt;
+      time += sample.playing ? dt : dt * 0.45;
+
+      if (activeMode === "auto") {
+        autoTimer += dt;
+        if (autoTimer >= AUTO_CYCLE_SECONDS) {
+          autoTimer = 0;
+          autoIndex = (autoIndex + 1) % order.length;
+          startMorphTo(order[autoIndex]);
+        }
+      }
+
+      if (morphProgress < 1) {
+        morphProgress = Math.min(1, morphProgress + dt / MORPH_DURATION_SECONDS);
+      }
 
       const playing = sample.playing;
       const bass = sample.bass;
-      const mid = sample.mid;
-      const high = sample.high;
       const bands = sample.bands;
 
       if (sample.beat && playing && !reduced) {
-        triggerKick(0.75 + bass * 0.55);
-        if (activeMode === "auto") {
-          beatCount++;
-          if (beatCount >= 8) {
-            beatCount = 0;
-            autoIndex = (autoIndex + 1) % order.length;
-          }
-        }
+        triggerSoundShockwave(1.9 + bass * 2.8);
       } else {
-        beatPulse = Math.max(0, beatPulse - dt * 5.2);
-      }
-
-      if (!reduced) {
-        stepSpring(hop, 0, 150, 14, dt);
-        stepSpring(squash, playing ? bass * 0.14 : 0, 190, 13, dt);
-        stepSpring(roll, playing ? grooveDir * mid * 0.12 : 0, 95, 10, dt);
-        stepSpring(yaw, playing ? grooveDir * mid * 0.24 : 0.08, 70, 8.5, dt);
-        stepSpring(sway, playing ? grooveDir * bass * 0.08 : 0, 85, 10, dt);
+        beatPulse = Math.max(0, beatPulse - dt * 4.8);
       }
 
       ctx.clearRect(0, 0, width, height);
 
-      const unitScale = Math.min(width, height) * 0.30;
-      const cx = width * 0.5 + sway.pos * unitScale * 0.35;
-      const cy = height * 0.5 + hop.pos * unitScale * 0.18;
+      const cx = width * 0.5;
+      const cy = height * 0.5 + (reduced ? 0 : Math.sin(time * 1.05) * 5);
+      const unitScale = Math.min(width, height) * 0.33;
 
-      const bassPump = 1 + bass * 0.14;
-      const sq = Math.max(-0.22, Math.min(0.28, squash.pos));
-      const scaleX = bassPump * (1 + sq);
-      const scaleY = bassPump / (1 + sq);
-
-      // Tight beat-locked red glow haze
-      const hazeR = unitScale * (1.55 + bass * 0.45 + beatPulse * 0.35);
+      // Ambient crimson haze swelling gently with bass & beat shockwave
+      const hazeR = unitScale * (1.7 + bass * 0.38 + beatPulse * 0.24);
       const haze = ctx.createRadialGradient(cx, cy, 0, cx, cy, hazeR);
-      haze.addColorStop(0, `rgba(255, 31, 53, ${(0.18 + bass * 0.38 + beatPulse * 0.3).toFixed(3)})`);
-      haze.addColorStop(0.45, "rgba(130, 10, 22, 0.12)");
+      haze.addColorStop(0, `rgba(255, 31, 53, ${(0.2 + bass * 0.26 + beatPulse * 0.22).toFixed(3)})`);
+      haze.addColorStop(0.45, "rgba(130, 10, 22, 0.1)");
       haze.addColorStop(1, "rgba(6, 4, 4, 0)");
       ctx.fillStyle = haze;
       ctx.beginPath();
       ctx.arc(cx, cy, hazeR, 0, Math.PI * 2);
       ctx.fill();
 
-      // Mirrored 16-band circular ASCII equalizer ring
-      ctx.save();
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      const eqBaseRadius = unitScale * (1.28 + bass * 0.1);
-      const eqFont = Math.max(9, Math.round(Math.min(width, height) / 42));
-      ctx.font = `600 ${eqFont}px ui-monospace, "Cascadia Mono", Consolas, monospace`;
-
-      for (let s = 0; s < EQ_SPOKES; s++) {
-        const bIdx = s < 16 ? s : 31 - s;
-        const val = playing ? (bands[bIdx] ?? 0) : 0.04;
-        const angle = (s / EQ_SPOKES) * Math.PI * 2 - Math.PI * 0.5;
-        const dx = Math.cos(angle);
-        const dy = Math.sin(angle);
-        const dots = playing ? 1 + Math.min(4, Math.floor(val * 4.5)) : 1;
-
-        for (let d = 0; d < dots; d++) {
-          const r = eqBaseRadius + d * eqFont * 0.92 + val * unitScale * 0.18;
-          const px = cx + dx * r;
-          const py = cy + dy * r;
-          const ch = d === dots - 1 ? (val > 0.55 ? "*" : "+") : (d === 0 ? ":" : "|");
-          ctx.fillStyle = d === dots - 1 && val > 0.5 ? "#f3ede6" : "#ff1f35";
-          ctx.globalAlpha = Math.min(1, (playing ? 0.24 + val * 0.72 : 0.22) * (1 - d * 0.14));
-          ctx.fillText(ch, px, py);
-        }
-      }
-      ctx.restore();
-
-      const cosY = Math.cos(Math.max(-0.68, Math.min(0.68, yaw.pos)));
-      const sinY = Math.sin(Math.max(-0.68, Math.min(0.68, yaw.pos)));
-      const pitch = -0.06 + bass * 0.14 + beatPulse * 0.09;
+      const yaw = reduced ? 0.18 : Math.sin(time * 0.5) * 0.48 + 0.16;
+      const pitch = reduced ? 0.05 : Math.cos(time * 0.36) * 0.1 + 0.05;
+      const cosY = Math.cos(yaw);
+      const sinY = Math.sin(yaw);
       const cosX = Math.cos(pitch);
       const sinX = Math.sin(pitch);
-      const clampedRoll = Math.max(-0.34, Math.min(0.34, roll.pos));
-      const cosZ = Math.cos(clampedRoll);
-      const sinZ = Math.sin(clampedRoll);
 
-      const key = activeMode === "auto" ? order[autoIndex] : activeMode;
-      const particles = shapeSets[key];
-      const projected: { x: number; y: number; z: number; scale: number; energy: number; p: VizParticle }[] = [];
+      const fromSlots = shapeSets[fromShape];
+      const toSlots = shapeSets[toShape];
+      const mEase = morphProgress * morphProgress * (3 - 2 * morphProgress);
+      const midArc = Math.sin(morphProgress * Math.PI);
+      const damp = Math.pow(0.055, dt);
 
-      for (const p of particles) {
-        const bandVal = playing ? (bands[p.band] ?? 0) : 0;
-        const yNorm = Math.max(0, Math.min(1, (p.by + 1.15) / 2.3));
-        const lowW = Math.max(0, (yNorm - 0.52) / 0.48);
-        const midW = Math.max(0, 1 - Math.abs(yNorm - 0.5) * 2);
-        const highW = Math.max(0, (0.48 - yNorm) / 0.48);
+      const projected: { x: number; y: number; z: number; scale: number; dispNorm: number; band: number; p: ShapeSlot }[] = [];
 
-        const headPump = 1 + lowW * (bass * 0.28 + bandVal * 0.18);
-        const stemBend = midW * grooveDir * (mid * 0.14 + Math.sin(time * 8 + p.by * 2.5) * mid * 0.08);
-        const topFlare = 1 + highW * (high * 0.22 + bandVal * 0.15);
+      for (let i = 0; i < PARTICLE_COUNT; i++) {
+        const fa = fromSlots[i];
+        const tb = toSlots[i];
+        const st = states[i];
 
-        const bx = p.bx * scaleX * headPump * topFlare + stemBend;
-        const by = p.by * scaleY * (1 + highW * high * 0.06);
-        const bz = p.bz * (1 + bandVal * 0.22);
+        // Staggered 1-to-1 morphing: present note unravels and reforms cleanly into the next note!
+        const stagger = ((i % 19) / 19) * 0.28;
+        const localM = Math.max(0, Math.min(1, (morphProgress - stagger * 0.6) / (1 - stagger * 0.6)));
+        const lmEase = localM * localM * (3 - 2 * localM);
+
+        let tx = fa.x + (tb.x - fa.x) * lmEase;
+        let ty = fa.y + (tb.y - fa.y) * lmEase;
+        let tz = fa.z + (tb.z - fa.z) * lmEase;
+
+        if (midArc > 0.001 && !reduced) {
+          const swirlA = midArc * 1.65 * (i % 2 === 0 ? 1 : -1);
+          const sc = Math.cos(swirlA);
+          const ss = Math.sin(swirlA);
+          const rx = tx * sc - tz * ss;
+          const rz = tx * ss + tz * sc;
+          const puff = midArc * 0.28;
+          tx = rx + st.dirX * puff;
+          ty += st.dirY * puff * 0.65;
+          tz = rz + st.dirZ * puff;
+        }
+
+        // SOUND REPLACES CURSOR: FFT frequency energy pushes each particle outward & springs snap it back!
+        const bandVal = playing ? (bands[tb.band] ?? 0) : 0;
+        if (playing && !reduced && bandVal > 0.22) {
+          const len = Math.hypot(tx, ty, tz) || 1;
+          const push = (bandVal - 0.22) * 3.8 * dt;
+          st.vx += ((tx / len) * 0.65 + st.dirX * 0.35) * push;
+          st.vy += ((ty / len) * 0.65 + st.dirY * 0.35) * push;
+          st.vz += ((tz / len) * 0.65 + st.dirZ * 0.35) * push;
+        }
+
+        st.vx += -st.ox * 30 * dt;
+        st.vy += -st.oy * 30 * dt;
+        st.vz += -st.oz * 30 * dt;
+        st.vx *= damp;
+        st.vy *= damp;
+        st.vz *= damp;
+        st.ox = Math.max(-0.95, Math.min(0.95, st.ox + st.vx * dt));
+        st.oy = Math.max(-0.95, Math.min(0.95, st.oy + st.vy * dt));
+        st.oz = Math.max(-0.95, Math.min(0.95, st.oz + st.vz * dt));
+
+        const bx = tx + st.ox;
+        const by = ty + st.oy;
+        const bz = tz + st.oz;
 
         const x1 = bx * cosY + bz * sinY;
         const z1 = -bx * sinY + bz * cosY;
         const y2 = by * cosX - z1 * sinX;
         const z2 = by * sinX + z1 * cosX;
-        const xr = x1 * cosZ - y2 * sinZ;
-        const yr = x1 * sinZ + y2 * cosZ;
-
         const persp = 3.2 / (3.2 - z2);
-        const energy = Math.min(1.5, lowW * bass + midW * mid + highW * high + bandVal * 0.45);
+        const disp = Math.hypot(st.ox, st.oy, st.oz);
+
         projected.push({
-          x: cx + xr * unitScale * persp,
-          y: cy + yr * unitScale * persp,
+          x: cx + x1 * unitScale * persp,
+          y: cy + y2 * unitScale * persp,
           z: z2,
           scale: persp,
-          energy,
-          p
+          dispNorm: Math.min(1, disp / 0.35),
+          band: bandVal,
+          p: mEase >= 0.5 ? tb : fa
         });
       }
 
@@ -458,30 +501,31 @@ export function mountAsciiVisualizerSection(): AsciiVisualizerSectionController 
       ctx.save();
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      const sf = Math.max(0.74, Math.min(1.12, width / 430));
+      const sf = Math.max(0.75, Math.min(1.12, width / 430));
 
       for (const item of projected) {
         const { p } = item;
         const depthNorm = Math.max(0, Math.min(1, (item.z + 0.65) / 1.3));
-        const beatFlash = p.tier === "rim" && (beatPulse > 0.48 || item.energy > 0.78);
-        const fontSize = Math.max(8, Math.round(p.size * item.scale * sf * (1 + item.energy * 0.18)));
-        ctx.font = `${beatFlash ? 700 : 500} ${fontSize}px ui-monospace, "Cascadia Mono", Consolas, monospace`;
+        const twinkle = 0.5 + 0.5 * Math.sin(time * 3.1 + p.glitterPhase);
+        const isLit = (p.tier === "rim" && twinkle > 0.85) || item.dispNorm > 0.52 || (midArc > 0.45 && p.tier === "rim");
+        const fontSize = Math.max(8, Math.round(p.size * item.scale * sf * (1 + item.dispNorm * 0.16 + item.band * 0.1)));
+        ctx.font = `${isLit ? 700 : 500} ${fontSize}px ui-monospace, "Cascadia Mono", Consolas, monospace`;
 
-        if (beatFlash) {
+        if (isLit) {
           ctx.fillStyle = "#f3ede6";
           ctx.shadowColor = "#ff1f35";
           ctx.shadowBlur = 12;
-          ctx.globalAlpha = 0.98;
+          ctx.globalAlpha = Math.min(1, 0.86 + item.dispNorm * 0.14);
         } else if (p.tier === "core") {
-          ctx.fillStyle = depthNorm > 0.5 ? "#ff1f35" : "#a80d1e";
+          ctx.fillStyle = depthNorm > 0.52 ? "#ff1f35" : "#a80d1e";
           ctx.shadowColor = "#ff1f35";
-          ctx.shadowBlur = depthNorm > 0.54 ? 8 : 0;
-          ctx.globalAlpha = Math.min(1, 0.58 + depthNorm * 0.4 + item.energy * 0.12);
+          ctx.shadowBlur = depthNorm > 0.56 ? 8 : 0;
+          ctx.globalAlpha = 0.56 + depthNorm * 0.42;
         } else if (p.tier === "rim") {
-          ctx.fillStyle = depthNorm > 0.46 ? "#f3ede6" : "#ff4456";
+          ctx.fillStyle = depthNorm > 0.48 ? "#f3ede6" : "#ff4456";
           ctx.shadowColor = "#ff1f35";
           ctx.shadowBlur = 6;
-          ctx.globalAlpha = Math.min(1, 0.5 + depthNorm * 0.46 + item.energy * 0.12);
+          ctx.globalAlpha = 0.48 + depthNorm * 0.48;
         } else {
           ctx.fillStyle = "#6e0a15";
           ctx.shadowBlur = 0;

@@ -638,7 +638,7 @@
                             <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding AsciiElementIntensity, StringFormat={}{0:P0}}" HorizontalAlignment="Right" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{StaticResource Muted}" />
                         </Grid>
 
-                        <TextBlock Text="Grooves live to the beat — kick hop with squash &amp; stretch, alternating sway, 3-zone bass/mid/high flex, and a 16-band circular ASCII EQ ring."
+                        <TextBlock Text="Sound scatters the individual ASCII glyphs outward on beats &amp; FFT peaks and springs them back into place — Auto-Cycle smoothly deforms and reforms one note into the next."
                                    FontSize="11.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="4,4,0,0" />
                     </StackPanel>
                 </Border>

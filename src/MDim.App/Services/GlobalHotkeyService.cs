@@ -1,83 +1,173 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Windows.Interop;
 
 namespace MDim.App.Services;
 
 public enum HotkeyAction
 {
-    OffsetEarlier = 1,   // Ctrl+Alt+Left
-    OffsetLater = 2,     // Ctrl+Alt+Right
-    OffsetReset = 3,     // Ctrl+Alt+0
-    ToggleGlow = 4,      // Ctrl+Alt+G
-    ToggleLyrics = 5     // Ctrl+Alt+L
+    ToggleNightMode = 1, // Alt+D+M
+    ToggleFocusDim = 2,  // Alt+D+F
+    ToggleLyrics = 3,    // Alt+D+L
+    ToggleGlow = 4,      // Alt+D+G
+    OffsetEarlier = 5,   // Alt+D+Left
+    OffsetLater = 6      // Alt+D+Right
 }
 
 /// <summary>
-/// Registers system-wide global hotkeys using Win32 RegisterHotKey on a hidden message-only HwndSource.
+/// Ultra-fast low-level keyboard hook (WH_KEYBOARD_LL) for 3-key chords (Alt+D+Key).
+/// Fires once per chord press, ignores key repeat, lets media/volume keys pass untouched,
+/// and never logs or stores keystrokes.
 /// </summary>
 public sealed class GlobalHotkeyService : IDisposable
 {
-    private const int WM_HOTKEY = 0x0312;
-    private const uint MOD_ALT = 0x0001;
-    private const uint MOD_CONTROL = 0x0002;
-    private const uint MOD_NOREPEAT = 0x4000;
+    private const int WH_KEYBOARD_LL = 13;
+    private const int WM_KEYDOWN = 0x0100;
+    private const int WM_KEYUP = 0x0101;
+    private const int WM_SYSKEYDOWN = 0x0104;
+    private const int WM_SYSKEYUP = 0x0105;
 
     private const uint VK_LEFT = 0x25;
     private const uint VK_RIGHT = 0x27;
-    private const uint VK_0 = 0x30;
+    private const uint VK_D = 0x44;
+    private const uint VK_F = 0x46;
     private const uint VK_G = 0x47;
     private const uint VK_L = 0x4C;
+    private const uint VK_M = 0x4D;
+    private const uint VK_MENU = 0x12;
+    private const uint VK_LMENU = 0xA4;
+    private const uint VK_RMENU = 0xA5;
+
+    private const int BIT_ALT = 1 << 0;
+    private const int BIT_D = 1 << 1;
+    private const int BIT_M = 1 << 2;
+    private const int BIT_F = 1 << 3;
+    private const int BIT_L = 1 << 4;
+    private const int BIT_G = 1 << 5;
+    private const int BIT_LEFT = 1 << 6;
+    private const int BIT_RIGHT = 1 << 7;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct KBDLLHOOKSTRUCT
+    {
+        public uint vkCode;
+        public uint scanCode;
+        public uint flags;
+        public uint time;
+        public nuint dwExtraInfo;
+    }
+
+    private delegate nint LowLevelKeyboardProc(int nCode, nint wParam, nint lParam);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern nint SetWindowsHookExW(int idHook, LowLevelKeyboardProc lpfn, nint hMod, uint dwThreadId);
 
     [DllImport("user32.dll", SetLastError = true)]
-    private static extern bool RegisterHotKey(nint hWnd, int id, uint fsModifiers, uint vk);
+    private static extern bool UnhookWindowsHookEx(nint hhk);
 
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern bool UnregisterHotKey(nint hWnd, int id);
+    [DllImport("user32.dll")]
+    private static extern nint CallNextHookEx(nint hhk, int nCode, nint wParam, nint lParam);
 
-    private readonly HwndSource _source;
-    private readonly List<int> _registeredIds = [];
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern nint GetModuleHandleW(string? lpModuleName);
+
+    private readonly LowLevelKeyboardProc _hookProc;
+    private nint _hookHandle;
+    private int _held;
+    private int _fired;
     private bool _disposed;
 
     public event EventHandler<HotkeyAction>? HotkeyPressed;
 
     public GlobalHotkeyService()
     {
-        var p = new HwndSourceParameters("MDimHotkeyWindow")
-        {
-            Width = 0,
-            Height = 0,
-            ParentWindow = new nint(-3) // HWND_MESSAGE
-        };
-        _source = new HwndSource(p);
-        _source.AddHook(WndProc);
-
-        TryRegister(HotkeyAction.OffsetEarlier, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_LEFT);
-        TryRegister(HotkeyAction.OffsetLater, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_RIGHT);
-        TryRegister(HotkeyAction.OffsetReset, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_0);
-        TryRegister(HotkeyAction.ToggleGlow, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_G);
-        TryRegister(HotkeyAction.ToggleLyrics, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_L);
+        _hookProc = HookCallback;
+        using var proc = Process.GetCurrentProcess();
+        using var mod = proc.MainModule;
+        nint hMod = GetModuleHandleW(mod?.ModuleName);
+        _hookHandle = SetWindowsHookExW(WH_KEYBOARD_LL, _hookProc, hMod, 0);
     }
 
-    private void TryRegister(HotkeyAction action, uint mods, uint vk)
+    private nint HookCallback(int nCode, nint wParam, nint lParam)
     {
-        int id = (int)action;
-        if (RegisterHotKey(_source.Handle, id, mods, vk))
-            _registeredIds.Add(id);
-    }
-
-    private nint WndProc(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)
-    {
-        if (msg == WM_HOTKEY)
+        if (nCode >= 0)
         {
-            int id = wParam.ToInt32();
-            if (Enum.IsDefined(typeof(HotkeyAction), id))
+            int msg = (int)wParam;
+            bool isDown = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
+            bool isUp = msg == WM_KEYUP || msg == WM_SYSKEYUP;
+
+            if (isDown || isUp)
             {
-                HotkeyPressed?.Invoke(this, (HotkeyAction)id);
-                handled = true;
+                uint vk = (uint)Marshal.ReadInt32(lParam);
+                int bit = MapBit(vk);
+
+                if (bit != 0)
+                {
+                    if (isUp)
+                    {
+                        _held &= ~bit;
+                        if (bit == BIT_ALT || bit == BIT_D)
+                            _fired = 0;
+                        else
+                            _fired &= ~bit;
+                    }
+                    else
+                    {
+                        _held |= bit;
+
+                        if ((_held & (BIT_ALT | BIT_D)) == (BIT_ALT | BIT_D) && bit is not (BIT_ALT or BIT_D))
+                        {
+                            if ((_fired & bit) == 0)
+                            {
+                                _fired |= bit;
+                                var action = MapAction(bit);
+                                if (action != 0)
+                                {
+                                    // Dispatch off the hook thread immediately so Windows never stalls input.
+                                    ThreadPool.UnsafeQueueUserWorkItem(static state =>
+                                    {
+                                        var (svc, act) = ((GlobalHotkeyService, HotkeyAction))state!;
+                                        svc.HotkeyPressed?.Invoke(svc, act);
+                                    }, (this, action));
+                                    return (nint)1;
+                                }
+                            }
+                            else
+                            {
+                                // Swallow auto-repeat while chord is held.
+                                return (nint)1;
+                            }
+                        }
+                    }
+                }
             }
         }
-        return nint.Zero;
+
+        return CallNextHookEx(_hookHandle, nCode, wParam, lParam);
     }
+
+    private static int MapBit(uint vk) => vk switch
+    {
+        VK_MENU or VK_LMENU or VK_RMENU => BIT_ALT,
+        VK_D => BIT_D,
+        VK_M => BIT_M,
+        VK_F => BIT_F,
+        VK_L => BIT_L,
+        VK_G => BIT_G,
+        VK_LEFT => BIT_LEFT,
+        VK_RIGHT => BIT_RIGHT,
+        _ => 0
+    };
+
+    private static HotkeyAction MapAction(int bit) => bit switch
+    {
+        BIT_M => HotkeyAction.ToggleNightMode,
+        BIT_F => HotkeyAction.ToggleFocusDim,
+        BIT_L => HotkeyAction.ToggleLyrics,
+        BIT_G => HotkeyAction.ToggleGlow,
+        BIT_LEFT => HotkeyAction.OffsetEarlier,
+        BIT_RIGHT => HotkeyAction.OffsetLater,
+        _ => 0
+    };
 
     public void Dispose()
     {
@@ -85,11 +175,10 @@ public sealed class GlobalHotkeyService : IDisposable
             return;
 
         _disposed = true;
-        foreach (int id in _registeredIds)
-            UnregisterHotKey(_source.Handle, id);
-        _registeredIds.Clear();
-
-        _source.RemoveHook(WndProc);
-        _source.Dispose();
+        if (_hookHandle != nint.Zero)
+        {
+            UnhookWindowsHookEx(_hookHandle);
+            _hookHandle = nint.Zero;
+        }
     }
 }

@@ -259,6 +259,7 @@ public sealed class AppController : IDisposable
             s.IsActive = active;
             s.ShowGlow = Settings.ShowGlow;
             s.ShowLyrics = Settings.ShowLyrics;
+            s.AlbumArtFallbackWhenUnsynced = Settings.AlbumArtFallbackWhenUnsynced;
             s.LyricsOnDesktopOnly = Settings.LyricsOnDesktopOnly;
             s.FocusDimEnabled = Settings.FocusDimEnabled;
             s.FocusDimIntensity = Settings.FocusDimIntensity;
@@ -283,6 +284,10 @@ public sealed class AppController : IDisposable
             s.Color2 = c2;
             s.TimingOffsetSeconds = offset;
             s.Lyrics = lyrics;
+            s.HasActiveTrack = _isPreviewMode || (_currentTrack?.HasTrack ?? false);
+            s.TrackTitle = _isPreviewMode ? DemoTrackProvider.Title : (_currentTrack?.Title ?? string.Empty);
+            s.TrackArtist = _isPreviewMode ? DemoTrackProvider.Artist : (_currentTrack?.Artist ?? string.Empty);
+            s.AlbumArtBytes = _isPreviewMode ? null : _currentTrack?.ThumbnailBytes;
         });
     }
 
@@ -322,9 +327,13 @@ public sealed class AppController : IDisposable
         string track = _currentTrack?.FormatSummary() ?? "(nothing playing)";
         string lyr = _currentLyrics.Lines.Count > 0
             ? (_currentLyrics.Kind == LyricsKind.Estimated
-                ? $"Unsynced/estimated ({_currentLyrics.Lines.Count} lines)"
+                ? (Settings.AlbumArtFallbackWhenUnsynced
+                    ? "Unsynced only — showing album art"
+                    : $"Unsynced/estimated ({_currentLyrics.Lines.Count} lines)")
                 : $"{_currentLyrics.Kind} ({_currentLyrics.Lines.Count} lines)")
-            : (_currentTrack?.HasTrack == true ? "No lyrics found" : "Waiting for music");
+            : (_currentTrack?.HasTrack == true
+                ? (Settings.AlbumArtFallbackWhenUnsynced ? "No lyrics — showing album art" : "No lyrics found")
+                : "Waiting for music");
 
         StatusChanged?.Invoke(this, new StatusSnapshot(
             player,

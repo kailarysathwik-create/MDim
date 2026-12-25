@@ -88,7 +88,9 @@ public static partial class LyricsSelector
             if (durationSeconds is > 0 && h.Duration > 0)
             {
                 double diff = Math.Abs(h.Duration - durationSeconds.Value);
-                s -= diff <= 2 ? diff : Math.Min(90, diff * 4);
+                if (diff <= 2.0) s += 15;
+                else if (diff <= 4.0) s -= diff * 2.0;
+                else s -= Math.Min(120, 12 + diff * 5.0);
             }
 
             return s;

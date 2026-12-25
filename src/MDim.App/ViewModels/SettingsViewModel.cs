@@ -24,6 +24,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty] private bool _showGlow;
     [ObservableProperty] private bool _showLyrics;
+    [ObservableProperty] private bool _albumArtFallbackWhenUnsynced;
     [ObservableProperty] private bool _lyricsOnDesktopOnly;
     [ObservableProperty] private bool _focusDimEnabled;
     [ObservableProperty] private float _focusDimIntensity;
@@ -54,6 +55,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string _trackTitle = "Waiting for music...";
     [ObservableProperty] private string _lyricsStatus = "No track active";
     [ObservableProperty] private string _offsetLabel = "0 ms";
+    [ObservableProperty] private string _appVersionLabel = $"v{UpdateChecker.GetCurrentVersionString()}";
+    [ObservableProperty] private string _updateStatusText = "Check for updates";
+    [ObservableProperty] private string _updateUrl = UpdateChecker.ReleasesPage;
+    [ObservableProperty] private bool _isUpdateAvailable;
     [ObservableProperty] private Brush _swatch0 = Brushes.DeepPink;
     [ObservableProperty] private Brush _swatch1 = Brushes.BlueViolet;
     [ObservableProperty] private Brush _swatch2 = Brushes.OrangeRed;
@@ -66,6 +71,18 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         _controller.SettingsChanged += (_, _) => Application.Current.Dispatcher.InvokeAsync(SyncFromController);
         _controller.StatusChanged += (_, snap) => Application.Current.Dispatcher.InvokeAsync(() => ApplyStatus(snap));
+        _ = CheckUpdatesSilentlyAsync();
+    }
+
+    private async Task CheckUpdatesSilentlyAsync()
+    {
+        var result = await UpdateChecker.CheckAsync();
+        await Application.Current.Dispatcher.InvokeAsync(() =>
+        {
+            IsUpdateAvailable = result.IsUpdateAvailable;
+            UpdateUrl = result.ReleaseUrl;
+            UpdateStatusText = result.IsUpdateAvailable ? $"Update v{result.LatestVersion}" : (result.IsStoreManaged ? "Store auto-update" : "Check updates");
+        });
     }
 
     public void RefreshMonitors()
@@ -83,6 +100,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             var s = _controller.Settings;
             ShowGlow = s.ShowGlow;
             ShowLyrics = s.ShowLyrics;
+            AlbumArtFallbackWhenUnsynced = s.AlbumArtFallbackWhenUnsynced;
             LyricsOnDesktopOnly = s.LyricsOnDesktopOnly;
             FocusDimEnabled = s.FocusDimEnabled;
             FocusDimIntensity = s.FocusDimIntensity;
@@ -128,6 +146,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     partial void OnShowGlowChanged(bool value) { if (!_syncing) _controller.UpdateSettings(s => s.ShowGlow = value); }
     partial void OnShowLyricsChanged(bool value) { if (!_syncing) _controller.UpdateSettings(s => s.ShowLyrics = value); }
+    partial void OnAlbumArtFallbackWhenUnsyncedChanged(bool value) { if (!_syncing) _controller.UpdateSettings(s => s.AlbumArtFallbackWhenUnsynced = value); }
     partial void OnLyricsOnDesktopOnlyChanged(bool value) { if (!_syncing) _controller.UpdateSettings(s => s.LyricsOnDesktopOnly = value); }
     partial void OnFocusDimEnabledChanged(bool value) { if (!_syncing) _controller.UpdateSettings(s => s.FocusDimEnabled = value); }
     partial void OnFocusDimIntensityChanged(float value) { if (!_syncing) _controller.UpdateSettings(s => s.FocusDimIntensity = value); }
@@ -170,6 +189,25 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand] private void OffsetReset() => _controller.ResetOffset();
     [RelayCommand] private void OpenObjectsJson() => _controller.OpenObjectsJson();
     [RelayCommand] private void EnterNightMode() => _controller.RequestToggleNightMode();
+
+    [RelayCommand]
+    private async Task CheckOrOpenUpdateAsync()
+    {
+        if (IsUpdateAvailable)
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(UpdateUrl) { UseShellExecute = true }); }
+            catch { }
+            return;
+        }
+
+        UpdateStatusText = "Checking...";
+        var res = await UpdateChecker.CheckAsync();
+        IsUpdateAvailable = res.IsUpdateAvailable;
+        UpdateUrl = res.ReleaseUrl;
+        UpdateStatusText = res.IsUpdateAvailable
+            ? $"Update v{res.LatestVersion}"
+            : (res.IsStoreManaged ? "Store auto-update" : $"Up to date (v{res.CurrentVersion})");
+    }
 
     [RelayCommand]
     private void ApplyPreset(string presetName)

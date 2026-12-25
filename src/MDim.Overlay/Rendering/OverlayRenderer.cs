@@ -18,6 +18,7 @@ public sealed class OverlayRenderState
     public bool IsActive { get; set; } = true;
     public bool ShowGlow { get; set; } = true;
     public bool ShowLyrics { get; set; } = true;
+    public bool AlbumArtFallbackWhenUnsynced { get; set; } = true;
     public bool LyricsOnDesktopOnly { get; set; } = true;
     public bool FocusDimEnabled { get; set; } = true;
     public float FocusDimIntensity { get; set; } = 0.40f;
@@ -41,6 +42,10 @@ public sealed class OverlayRenderState
     public RgbColor Color1 { get; set; } = PalettePresets.DefaultTriplet.C1;
     public RgbColor Color2 { get; set; } = PalettePresets.DefaultTriplet.C2;
     public LyricDocument Lyrics { get; set; } = LyricDocument.Empty;
+    public bool HasActiveTrack { get; set; }
+    public string TrackTitle { get; set; } = string.Empty;
+    public string TrackArtist { get; set; } = string.Empty;
+    public byte[]? AlbumArtBytes { get; set; }
     public double TimingOffsetSeconds { get; set; }
     public Func<double>? SongPositionProvider { get; set; }
 
@@ -58,6 +63,7 @@ public sealed class OverlayRenderer : IDisposable
     private readonly IAudioAnalyzer? _audioAnalyzer;
     private readonly LyricObjectMatcher _objectMatcher = LyricObjectMatcher.LoadOrCreateDefault();
     private readonly LyricObjectsRenderer _objectsRenderer = new();
+    private readonly AlbumArtRenderer _albumArtRenderer = new();
     private readonly Lock _stateLock = new();
     private readonly ManualResetEventSlim _wakeSignal = new(true);
 
@@ -300,9 +306,18 @@ public sealed class OverlayRenderer : IDisposable
             float logicalH = _host.Height / _host.DpiScale;
             var curMon = _window.CurrentMonitor;
 
+            // Detect whether we have genuinely timestamped lyrics or should fall back cleanly to Album Art
+            bool hasRealSyncedLyrics = _annotatedLyrics.Lines.Count > 0 &&
+                                       (_annotatedLyrics.Kind is LyricsKind.Words or LyricsKind.Lines);
+            bool showAlbumArtFallback = snap.ShowLyrics &&
+                                        snap.AlbumArtFallbackWhenUnsynced &&
+                                        snap.HasActiveTrack &&
+                                        !hasRealSyncedLyrics &&
+                                        _lyricVisibility > 0.005f;
+
             // Detect long instrumental gaps so Focus Dim smoothly lifts when no lyrics are being sung.
-            bool hasActiveSungLine = currentLine is not null && !string.IsNullOrWhiteSpace(currentLine.Text);
-            if (hasActiveSungLine && currentLine!.EndTime.HasValue && songPos > currentLine.EndTime.Value + 1.8)
+            bool hasActiveSungLine = showAlbumArtFallback || (currentLine is not null && !string.IsNullOrWhiteSpace(currentLine.Text));
+            if (!showAlbumArtFallback && hasActiveSungLine && currentLine!.EndTime.HasValue && songPos > currentLine.EndTime.Value + 1.8)
                 hasActiveSungLine = false;
 
             float targetDim = (!snap.NightModeActive && snap.IsActive && snap.ShowLyrics && snap.FocusDimEnabled && hasActiveSungLine && _lyricVisibility > 0.01f)
@@ -385,11 +400,11 @@ public sealed class OverlayRenderer : IDisposable
             var ctx = new D2DRenderContext(_host.Context, _host.DWrite, _glyphAtlas, _bundledFonts, frame);
 
             var activeLight = snap.ShowGlow ? _registry.GetLight(snap.LightStyleId) as ID2DLightStyle : null;
-            bool drawLyricsNow = snap.ShowLyrics && _lyricVisibility > 0.005f;
+            bool drawLyricsNow = snap.ShowLyrics && _lyricVisibility > 0.005f && !showAlbumArtFallback;
             var activeLyric = drawLyricsNow ? _registry.GetLyric(snap.LyricStyleId) as ID2DLyricStyle : null;
             float lyricCenterY = frame.WorkAreaCenterY + frame.LyricVerticalPosition * (logicalH * 0.34f);
 
-            // Focus Dim vignette sits behind lyrics & objects, darker around the lyric band.
+            // Focus Dim vignette sits behind lyrics / album art & objects.
             if (_focusDimAlpha > 0.005f)
             {
                 DrawFocusDim(_host.Context, logicalW, logicalH, frame.WorkAreaCenterX, lyricCenterY, _focusDimAlpha);
@@ -398,11 +413,15 @@ public sealed class OverlayRenderer : IDisposable
             // Edge glow renders directly to the swapchain backbuffer so it is NEVER distorted.
             activeLight?.Render(in ctx);
 
-            bool useFisheyePass = effectiveFisheye > 0.005f && activeLyric is not null &&
-                                  _fisheye is not null && _fisheye.EnsureTargets() && _fisheye.LayerBitmap is not null;
-
-            if (useFisheyePass)
+            if (showAlbumArtFallback)
             {
+                _albumArtRenderer.Render(in ctx, snap.AlbumArtBytes, snap.TrackTitle, snap.TrackArtist, snap.IsActive);
+                _host.EndDrawAndPresent(syncInterval: 1);
+            }
+            else if (effectiveFisheye > 0.005f && activeLyric is not null &&
+                     _fisheye is not null && _fisheye.EnsureTargets() && _fisheye.LayerBitmap is not null)
+            {
+                _albumArtRenderer.Render(in ctx, snap.AlbumArtBytes, snap.TrackTitle, snap.TrackArtist, false);
                 _host.EndDrawOnly();
 
                 _host.Context.Target = _fisheye!.LayerBitmap;
@@ -423,6 +442,7 @@ public sealed class OverlayRenderer : IDisposable
             }
             else
             {
+                _albumArtRenderer.Render(in ctx, snap.AlbumArtBytes, snap.TrackTitle, snap.TrackArtist, false);
                 if (snap.ShowObjects && activeLyric is not null)
                     _objectsRenderer.Render(in ctx, activeLyric.PreferredObjectMode, 0f);
                 activeLyric?.Render(in ctx);
@@ -446,6 +466,7 @@ public sealed class OverlayRenderer : IDisposable
             }
         }
 
+        _albumArtRenderer.Dispose();
         _fisheye?.Dispose();
         _fisheye = null;
         _glyphAtlas?.Dispose();

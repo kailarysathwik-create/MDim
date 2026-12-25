@@ -9,6 +9,7 @@ public sealed class AppSettings
 
     public bool ShowGlow { get; set; } = true;
     public bool ShowLyrics { get; set; } = true;
+    public bool AlbumArtFallbackWhenUnsynced { get; set; } = true;
     public bool LyricsOnDesktopOnly { get; set; } = true;
     public bool FocusDimEnabled { get; set; } = true;
     public float FocusDimIntensity { get; set; } = 0.40f;

@@ -53,6 +53,8 @@ public sealed class BigLineLyricStyle : ID2DLyricStyle
         }
 
         var (enterY, enterAlpha, enterBlur) = TextMotionHelper.LineEnter(frame.SongPositionSeconds, current.Time, frame.MotionIntensity, tempo);
+        enterAlpha *= Math.Clamp(frame.LyricOpacity, 0f, 1f);
+        if (enterAlpha <= 0.005f) return;
         float bassScale = TextMotionHelper.BassLineScale(frame.BassLevel, frame.MotionIntensity);
         float holdAge = current.EndTime.HasValue ? (float)Math.Max(0.0, frame.SongPositionSeconds - current.EndTime.Value) : 0f;
         var (breathGlow, floatY) = TextMotionHelper.HeldBreath(frame.SongPositionSeconds, holdAge, frame.MotionIntensity);

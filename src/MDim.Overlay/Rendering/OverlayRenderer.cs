@@ -18,6 +18,7 @@ public sealed class OverlayRenderState
     public bool IsActive { get; set; } = true;
     public bool ShowGlow { get; set; } = true;
     public bool ShowLyrics { get; set; } = true;
+    public bool LyricsOnDesktopOnly { get; set; } = true;
     public bool ShowObjects { get; set; } = true;
     public float ObjectIntensity { get; set; } = 0.7f;
     public float LyricVerticalPosition { get; set; } = 0f;
@@ -64,6 +65,9 @@ public sealed class OverlayRenderer : IDisposable
     private readonly List<double> _frameTimesMs = new(600);
     private readonly Lock _metricsLock = new();
     private int _lastSyncWordKey = int.MinValue;
+    private double _lastDesktopCheckTime = -10.0;
+    private bool _isDesktopVisible = true;
+    private float _lyricVisibility = 1f;
     private Thread? _renderThread;
     private volatile bool _stopRequested;
     private volatile bool _resizePending;
@@ -217,6 +221,26 @@ public sealed class OverlayRenderer : IDisposable
             float dt = (float)Math.Clamp(now - lastElapsed, 0.0, 0.1);
             lastElapsed = now;
 
+            // Check desktop visibility at ~4 Hz so lyrics only appear on the desktop (never over apps).
+            if (snap.LyricsOnDesktopOnly)
+            {
+                if (now - _lastDesktopCheckTime >= 0.25)
+                {
+                    _lastDesktopCheckTime = now;
+                    _isDesktopVisible = DesktopVisibilityDetector.IsDesktopVisible(_window.CurrentMonitor, _window.Handle);
+                }
+                float targetVis = _isDesktopVisible ? 1f : 0f;
+                float step = dt / 0.18f; // Smooth 180 ms fade between desktop and apps
+                _lyricVisibility = _lyricVisibility < targetVis
+                    ? Math.Min(targetVis, _lyricVisibility + step)
+                    : Math.Max(targetVis, _lyricVisibility - step);
+            }
+            else
+            {
+                _isDesktopVisible = true;
+                _lyricVisibility = 1f;
+            }
+
             var audio = _audioAnalyzer is not null
                 ? _audioAnalyzer.ReadFrame(now)
                 : AudioFrame.Silent;
@@ -281,14 +305,16 @@ public sealed class OverlayRenderer : IDisposable
                 LyricVerticalPosition: snap.LyricVerticalPosition,
                 LyricSizeScale: snap.LyricSizeScale,
                 MotionIntensity: snap.MotionIntensity,
-                SongTempoFactor: TextMotionHelper.EstimateTempoFactor(currentLine));
+                SongTempoFactor: TextMotionHelper.EstimateTempoFactor(currentLine),
+                LyricOpacity: _lyricVisibility);
 
             var frameSw = Stopwatch.StartNew();
             _host.BeginDraw();
             var ctx = new D2DRenderContext(_host.Context, _host.DWrite, _glyphAtlas, _bundledFonts, frame);
 
             var activeLight = snap.ShowGlow ? _registry.GetLight(snap.LightStyleId) as ID2DLightStyle : null;
-            var activeLyric = snap.ShowLyrics ? _registry.GetLyric(snap.LyricStyleId) as ID2DLyricStyle : null;
+            bool drawLyricsNow = snap.ShowLyrics && _lyricVisibility > 0.005f;
+            var activeLyric = drawLyricsNow ? _registry.GetLyric(snap.LyricStyleId) as ID2DLyricStyle : null;
 
             activeLight?.Render(in ctx);
             if (snap.ShowObjects && activeLyric is not null)

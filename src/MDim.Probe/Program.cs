@@ -119,6 +119,7 @@ static void RunBench(string[] args)
         s.IsActive = true;
         s.ShowGlow = true;
         s.ShowLyrics = true;
+        s.LyricsOnDesktopOnly = false;
         s.LightStyleId = lightId;
         s.LyricStyleId = lyricId;
         s.Color0 = DemoTrackProvider.Palette.C0;
@@ -155,6 +156,7 @@ static void RunDemoOverlay(string[] args)
     float speed = GetFloatArg(args, "--speed", 1.0f);
     double seconds = GetFloatArg(args, "--seconds", 0f);
     double startAt = GetFloatArg(args, "--start-at", 0f);
+    bool overApps = args.Contains("--over-apps", StringComparer.OrdinalIgnoreCase);
 
     var monitor = MonitorHelper.ResolveMonitor(monitorIndex);
     var demoLyrics = DemoTrackProvider.CreateDemoLyrics();
@@ -176,6 +178,7 @@ static void RunDemoOverlay(string[] args)
         s.IsActive = true;
         s.ShowGlow = true;
         s.ShowLyrics = true;
+        s.LyricsOnDesktopOnly = !overApps;
         s.LightStyleId = lightId;
         s.LyricStyleId = lyricId;
         s.Thickness = thickness;

@@ -156,6 +156,8 @@ public sealed class SignatureHandwritingStyle : ID2DLyricStyle, IDisposable
         float fadeOut = (float)Math.Clamp((_activeLineEnd - t) / Math.Min(0.45, totalLineDur * 0.25), 0.0, 1.0);
         float fade = Math.Min(fadeIn, Math.Max(0f, fadeOut));
         if (fade <= 0.01f && t <= _activeLineEnd + 0.05) fade = 1f;
+        fade *= Math.Clamp(frame.LyricOpacity, 0f, 1f);
+        if (fade <= 0.005f) return;
 
         // Subtle <= 3% bass pulse on the whole signature line.
         float bassScale = TextMotionHelper.BassLineScale(frame.BassLevel, frame.MotionIntensity);

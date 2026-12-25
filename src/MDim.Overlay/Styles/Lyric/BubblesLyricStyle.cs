@@ -1,0 +1,132 @@
+using System.Numerics;
+using MDim.Core.Lyrics;
+using MDim.Core.Palette;
+using MDim.Core.Styles;
+using MDim.Overlay.Rendering;
+using Vortice.Direct2D1;
+using Vortice.DirectWrite;
+using Vortice.Mathematics;
+
+namespace MDim.Overlay.Styles.Lyric;
+
+/// <summary>
+/// Each lyric line arrives as a frosted dark rounded bubble anchored lower-left/center,
+/// while older lines drift upward and fade gracefully.
+/// </summary>
+public sealed class BubblesLyricStyle : ID2DLyricStyle
+{
+    public string Id => "bubbles";
+    public string DisplayName => "Bubbles";
+    public string Description => "Each line arrives as a glowing chat bubble; older ones drift up and fade.";
+    public bool IsAnimated => true;
+    public LyricObjectRenderMode PreferredObjectMode => LyricObjectRenderMode.NeonLines;
+
+    private IDWriteTextFormat? _format;
+    private float _lastHeight;
+    private int _lastLineIndex = int.MinValue;
+    private double _lineEnteredAt;
+
+    public void Render(in D2DRenderContext ctx)
+    {
+        var frame = ctx.Frame;
+        if (frame.Lines is not { Count: > 0 } lines || frame.CurrentLineIndex < 0)
+            return;
+
+        EnsureFormat(ctx.DWrite, frame.ViewportHeight);
+        if (_format is null)
+            return;
+
+        if (frame.CurrentLineIndex != _lastLineIndex)
+        {
+            _lastLineIndex = frame.CurrentLineIndex;
+            _lineEnteredAt = frame.ElapsedSeconds;
+        }
+
+        float w = frame.ViewportWidth;
+        float h = frame.ViewportHeight;
+        float maxBubbleW = Math.Min(w * 0.62f, 760f);
+        float centerX = w * 0.5f;
+        float bottomY = h * 0.84f;
+
+        float enterAge = (float)Math.Max(0.0, frame.ElapsedSeconds - _lineEnteredAt);
+        float enterT = Math.Clamp(enterAge / 0.30f, 0f, 1f);
+        float ease = 1f - MathF.Pow(1f - enterT, 3f);
+
+        var shown = new List<(LyricLine Line, int Index)>(5);
+        for (int i = frame.CurrentLineIndex; i >= 0 && shown.Count < 5; i--)
+        {
+            if (!string.IsNullOrWhiteSpace(lines[i].Text) || i == frame.CurrentLineIndex)
+                shown.Add((lines[i], i));
+        }
+
+        float cursorY = bottomY;
+        const float padX = 22f;
+        const float padY = 12f;
+        const float gap = 12f;
+
+        for (int k = 0; k < shown.Count; k++)
+        {
+            var (line, lineIdx) = shown[k];
+            bool isCurrent = k == 0;
+            float fade = isCurrent ? 1f : Math.Clamp(0.68f - (k - 1) * 0.20f, 0.10f, 0.68f);
+
+            string displayText = string.IsNullOrWhiteSpace(line.Text) ? "•••" : line.Text;
+            if (isCurrent && !string.IsNullOrWhiteSpace(line.Text) && line.Words is { Count: > 0 } && frame.WordIndex >= 0)
+            {
+                int count = Math.Clamp(frame.WordIndex + 1, 1, line.Words.Count);
+                displayText = string.Join("", line.Words.Take(count).Select(wd => wd.Text)).TrimEnd();
+            }
+
+            using var layout = ctx.DWrite.CreateTextLayout(displayText, _format, maxBubbleW - padX * 2f, 220f);
+            var metrics = layout.Metrics;
+            float bw = Math.Max(68f, metrics.WidthIncludingTrailingWhitespace + padX * 2f);
+            float bh = Math.Max(40f, metrics.Height + padY * 2f);
+
+            float slideOffset = isCurrent ? (1f - ease) * 20f : 0f;
+            float top = cursorY - bh + slideOffset;
+            float left = centerX - bw * 0.5f + ((lineIdx % 2 == 0) ? -12f : 12f);
+
+            var rect = new RoundedRectangle(new System.Drawing.RectangleF(left, top, bw, bh), 20f, 20f);
+            var accent = (lineIdx % 2 == 0) ? frame.Color0 : frame.Color1;
+
+            // Soft dark glass bubble fill
+            float fillAlpha = (isCurrent ? 0.78f : 0.48f) * fade;
+            var bg = isCurrent
+                ? new Color4(0.07f + accent.Rf * 0.08f, 0.06f + accent.Gf * 0.08f, 0.09f + accent.Bf * 0.08f, fillAlpha)
+                : new Color4(0.06f, 0.06f, 0.08f, fillAlpha);
+            using var bgBrush = ctx.Canvas.CreateSolidColorBrush(bg);
+            ctx.Canvas.FillRoundedRectangle(rect, bgBrush);
+
+            // Crisp accent border on active bubble, faint border on older bubbles
+            using var borderBrush = ctx.Canvas.CreateSolidColorBrush(
+                isCurrent
+                    ? new Color4(accent.Rf, accent.Gf, accent.Bf, 0.68f * fade)
+                    : new Color4(1f, 1f, 1f, 0.14f * fade));
+            ctx.Canvas.DrawRoundedRectangle(rect, borderBrush, isCurrent ? 1.8f : 1.0f);
+
+            // Text
+            var txtCol = isCurrent ? RgbColor.White : new RgbColor(220, 218, 226);
+            using var txtBrush = ctx.Canvas.CreateSolidColorBrush(new Color4(txtCol.Rf, txtCol.Gf, txtCol.Bf, (isCurrent ? 0.98f : 0.85f) * fade));
+            ctx.Canvas.DrawTextLayout(new Vector2(left + padX, top + padY), layout, txtBrush, DrawTextOptions.None);
+
+            cursorY = top - gap - slideOffset;
+            if (cursorY < h * 0.12f)
+                break;
+        }
+    }
+
+    private void EnsureFormat(IDWriteFactory dwrite, float h)
+    {
+        if (_format is not null && Math.Abs(_lastHeight - h) < 2f)
+            return;
+
+        _format?.Dispose();
+        _lastHeight = h;
+
+        float size = Math.Clamp(h * 0.036f, 20f, 32f);
+        _format = dwrite.CreateTextFormat("Segoe UI", null, FontWeight.SemiBold, FontStyle.Normal, FontStretch.Normal, size, "");
+        _format.TextAlignment = TextAlignment.Leading;
+        _format.ParagraphAlignment = ParagraphAlignment.Near;
+        _format.WordWrapping = WordWrapping.Wrap;
+    }
+}

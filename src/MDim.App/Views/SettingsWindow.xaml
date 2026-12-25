@@ -11,6 +11,7 @@
         FontFamily="Segoe UI">
 
     <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
         <!-- Claymorphic Palette Brushes -->
         <RadialGradientBrush x:Key="CanvasBackdrop" Center="0.2,0.1" GradientOrigin="0.2,0.1" RadiusX="0.95" RadiusY="0.95">
             <GradientStop Color="#281626" Offset="0" />
@@ -724,6 +725,8 @@
                                FontSize="12" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="Tour" Command="{Binding StartTourCommand}" Margin="0,0,10,0"
+                            ToolTip="Quick walkthrough of MDim's essential features." />
                     <Button Content="Night Mode" Command="{Binding EnterNightModeCommand}" Margin="0,0,10,0"
                             ToolTip="Full-screen black ambient display on all monitors. Hold Esc 2s or press Alt+D+M to exit and lock Windows." />
                     <Button Content="Hide to Tray" Click="OnHideClick" Margin="0,0,10,0" Style="{StaticResource ClayAccentButton}" />
@@ -731,5 +734,35 @@
                 </StackPanel>
             </Grid>
         </Border>
+
+        <!-- Essential First-Run / Replayable UI Tour Overlay -->
+        <Grid Grid.RowSpan="3"
+              Background="#B808050B"
+              Visibility="{Binding IsTourOpen, Converter={StaticResource BoolToVis}}">
+            <Border MaxWidth="480"
+                    VerticalAlignment="Center"
+                    HorizontalAlignment="Center"
+                    Style="{StaticResource ClayCard}"
+                    Padding="26">
+                <StackPanel>
+                    <Grid Margin="0,0,0,12">
+                        <Border Background="#2D1D34" CornerRadius="10" Padding="10,4" HorizontalAlignment="Left">
+                            <TextBlock Text="{Binding TourStepBadge}" FontSize="11.5" FontWeight="Bold" Foreground="#F39BB5" />
+                        </Border>
+                        <Button Content="Skip" Command="{Binding SkipTourCommand}"
+                                HorizontalAlignment="Right" Padding="12,5" FontSize="11.5" />
+                    </Grid>
+                    <TextBlock Text="{Binding TourTitle}" FontSize="20" FontWeight="Bold" Foreground="White" Margin="0,0,0,10" />
+                    <TextBlock Text="{Binding TourBody}" FontSize="13.5" LineHeight="21" Foreground="#E4D6E6" TextWrapping="Wrap" Margin="0,0,0,22" />
+                    <Grid>
+                        <Button Content="Back" Command="{Binding PrevTourStepCommand}"
+                                HorizontalAlignment="Left"
+                                Visibility="{Binding TourCanGoBack, Converter={StaticResource BoolToVis}}" />
+                        <Button Content="{Binding TourNextLabel}" Command="{Binding NextTourStepCommand}"
+                                HorizontalAlignment="Right" Style="{StaticResource ClayAccentButton}" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </Grid>
     </Grid>
 </Window>

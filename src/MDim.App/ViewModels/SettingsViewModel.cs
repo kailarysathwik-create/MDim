@@ -59,6 +59,13 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string _updateStatusText = "Check for updates";
     [ObservableProperty] private string _updateUrl = UpdateChecker.ReleasesPage;
     [ObservableProperty] private bool _isUpdateAvailable;
+    [ObservableProperty] private bool _isTourOpen;
+    [ObservableProperty] private int _tourStepIndex;
+    [ObservableProperty] private string _tourStepBadge = "1 / 4";
+    [ObservableProperty] private string _tourTitle = string.Empty;
+    [ObservableProperty] private string _tourBody = string.Empty;
+    [ObservableProperty] private string _tourNextLabel = "Next";
+    [ObservableProperty] private bool _tourCanGoBack;
     [ObservableProperty] private Brush _swatch0 = Brushes.DeepPink;
     [ObservableProperty] private Brush _swatch1 = Brushes.BlueViolet;
     [ObservableProperty] private Brush _swatch2 = Brushes.OrangeRed;
@@ -72,6 +79,13 @@ public sealed partial class SettingsViewModel : ObservableObject
         _controller.SettingsChanged += (_, _) => Application.Current.Dispatcher.InvokeAsync(SyncFromController);
         _controller.StatusChanged += (_, snap) => Application.Current.Dispatcher.InvokeAsync(() => ApplyStatus(snap));
         _ = CheckUpdatesSilentlyAsync();
+
+        if (!_controller.Settings.HasSeenTour)
+        {
+            TourStepIndex = 0;
+            ApplyTourStep();
+            IsTourOpen = true;
+        }
     }
 
     private async Task CheckUpdatesSilentlyAsync()
@@ -189,6 +203,62 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand] private void OffsetReset() => _controller.ResetOffset();
     [RelayCommand] private void OpenObjectsJson() => _controller.OpenObjectsJson();
     [RelayCommand] private void EnterNightMode() => _controller.RequestToggleNightMode();
+
+    [RelayCommand]
+    private void StartTour()
+    {
+        TourStepIndex = 0;
+        ApplyTourStep();
+        IsTourOpen = true;
+    }
+
+    [RelayCommand]
+    private void NextTourStep()
+    {
+        if (TourStepIndex >= 3)
+        {
+            SkipTour();
+            return;
+        }
+        TourStepIndex++;
+        ApplyTourStep();
+    }
+
+    [RelayCommand]
+    private void PrevTourStep()
+    {
+        if (TourStepIndex <= 0)
+            return;
+        TourStepIndex--;
+        ApplyTourStep();
+    }
+
+    [RelayCommand]
+    private void SkipTour()
+    {
+        IsTourOpen = false;
+        if (!_controller.Settings.HasSeenTour)
+            _controller.UpdateSettings(s => s.HasSeenTour = true);
+    }
+
+    private void ApplyTourStep()
+    {
+        TourStepBadge = $"{TourStepIndex + 1} / 4";
+        TourCanGoBack = TourStepIndex > 0;
+        TourNextLabel = TourStepIndex >= 3 ? "Finish Tour" : "Next";
+
+        (TourTitle, TourBody) = TourStepIndex switch
+        {
+            0 => ("Welcome to MDim",
+                  "Play music on Spotify, Apple Music, or any Windows player. MDim lights up your screen edges with album colors and shows live synced lyrics — or glowing album art when a track has no synced lyrics."),
+            1 => ("Styles & Cel / Neon Theme",
+                  "Pick your Light Style (Flow, ASCII Edge, Pulse, Ripple) and Lyric Style (Big Line, ASCII Rain, Fisheye, Bubbles). Switch between crisp 3-tone Cel-shaded and glowing Neon anytime."),
+            2 => ("Position, Size & Sync",
+                  "Use Text Size and Vertical Position to place lyrics where you like. If lyrics feel slightly early or late, nudge timing by ±100 ms with the Sync Offset buttons or Alt+D+Left/Right."),
+            _ => ("Night Mode & System Tray",
+                  "Click Night Mode (or press Alt+D+M) for an OLED-safe black ambient screen. Closing this window keeps MDim running quietly in your system tray with automatic update checks.")
+        };
+    }
 
     [RelayCommand]
     private async Task CheckOrOpenUpdateAsync()

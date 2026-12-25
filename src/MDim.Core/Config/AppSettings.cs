@@ -41,4 +41,5 @@ public sealed class AppSettings
     public VisualTheme VisualTheme { get; set; } = VisualTheme.Cel;
 
     public bool StartWithWindows { get; set; } = false;
+    public bool HasSeenTour { get; set; } = false;
 }

@@ -11,6 +11,12 @@ using MDim.Overlay.Windowing;
 
 Console.OutputEncoding = Encoding.UTF8;
 
+if (args.Contains("--bench", StringComparer.OrdinalIgnoreCase))
+{
+    RunBench(args);
+    return;
+}
+
 if (args.Contains("--preview-shots", StringComparer.OrdinalIgnoreCase))
 {
     string outDir = GetStringArg(args, "--preview-shots", Path.Combine(Environment.CurrentDirectory, "preview-shots"));
@@ -90,6 +96,53 @@ catch (OperationCanceledException)
 }
 
 Console.WriteLine("\nStopped.");
+
+static void RunBench(string[] args)
+{
+    MonitorHelper.EnablePerMonitorV2Dpi();
+    string lightId = GetStringArg(args, "--style", "flow");
+    string lyricId = GetStringArg(args, "--lyric-style", "handwriting");
+    double seconds = GetFloatArg(args, "--seconds", 7f);
+
+    var monitor = MonitorHelper.ResolveMonitor(0);
+    var demoLyrics = DemoTrackProvider.CreateDemoLyrics();
+    Stopwatch? sw = null;
+
+    Console.WriteLine($"MDim Bench — light={lightId} | lyric={lyricId} | {seconds:F1}s | {monitor.Width}x{monitor.Height}");
+
+    using var audio = new WasapiLoopbackAnalyzer();
+    audio.Start();
+    using var window = new OverlayWindow(monitor);
+    using var renderer = new OverlayRenderer(window, audioAnalyzer: audio);
+    renderer.UpdateState(s =>
+    {
+        s.IsActive = true;
+        s.ShowGlow = true;
+        s.ShowLyrics = true;
+        s.LightStyleId = lightId;
+        s.LyricStyleId = lyricId;
+        s.Color0 = DemoTrackProvider.Palette.C0;
+        s.Color1 = DemoTrackProvider.Palette.C1;
+        s.Color2 = DemoTrackProvider.Palette.C2;
+        s.Lyrics = demoLyrics;
+        s.SongPositionProvider = () =>
+        {
+            sw ??= Stopwatch.StartNew();
+            return sw.Elapsed.TotalSeconds % DemoTrackProvider.DurationSeconds;
+        };
+    });
+    renderer.Start();
+    Thread.Sleep(TimeSpan.FromSeconds(seconds));
+    audio.Stop();
+
+    var (frames, avg, p95, max, over25, fps) = renderer.GetFrameStats();
+    Console.WriteLine($"FRAMES : {frames}");
+    Console.WriteLine($"AVG    : {avg:F2} ms ({fps:F1} fps)");
+    Console.WriteLine($"P95    : {p95:F2} ms");
+    Console.WriteLine($"MAX    : {max:F2} ms");
+    Console.WriteLine($">25ms  : {over25} frames");
+    Console.WriteLine(renderer.Sync.FormatSummary());
+}
 
 static void RunDemoOverlay(string[] args)
 {

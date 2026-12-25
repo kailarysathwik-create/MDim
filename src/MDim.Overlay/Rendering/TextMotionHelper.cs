@@ -120,4 +120,20 @@ public static class TextMotionHelper
         double wps = words.Count / dur; // words per second
         return (float)Math.Clamp(wps / 2.4, 0.72, 1.35);
     }
+
+    public static float FitFontSize(in D2DRenderContext ctx, string text, string family, float startSize, float maxW, int maxLines)
+    {
+        float size = startSize;
+        while (size > 22f)
+        {
+            using var fmt = ctx.Fonts is not null
+                ? ctx.Fonts.CreateFormat(family, size, Vortice.DirectWrite.FontWeight.SemiBold, Vortice.DirectWrite.TextAlignment.Center, Vortice.DirectWrite.ParagraphAlignment.Near, Vortice.DirectWrite.WordWrapping.Wrap)
+                : ctx.DWrite.CreateTextFormat(family, null, Vortice.DirectWrite.FontWeight.SemiBold, Vortice.DirectWrite.FontStyle.Normal, Vortice.DirectWrite.FontStretch.Normal, size, "");
+            using var layout = ctx.DWrite.CreateTextLayout(text, fmt, maxW, 500f);
+            if (layout.Metrics.LineCount <= maxLines && layout.Metrics.Width <= maxW + 2f)
+                return size;
+            size -= 3f;
+        }
+        return size;
+    }
 }

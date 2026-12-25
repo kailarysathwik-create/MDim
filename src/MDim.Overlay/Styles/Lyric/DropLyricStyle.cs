@@ -47,7 +47,7 @@ public sealed class DropLyricStyle : ID2DLyricStyle
 
         string family = ctx.Fonts?.PickFamilyForText(line.Text, isDisplay: true) ?? BundledFonts.DisplayLatin;
         float baseSize = Math.Clamp(h * 0.064f, 32f, 64f) * Math.Clamp(frame.LyricSizeScale, 0.5f, 1.8f);
-        float fitSize = NeonHandwritingLyricStyle.FitFontSize(ctx, line.Text, family, baseSize, maxW, maxLines: 2);
+        float fitSize = TextMotionHelper.FitFontSize(ctx, line.Text, family, baseSize, maxW, maxLines: 2);
         using var activeFormat = ctx.Fonts is not null
             ? ctx.Fonts.CreateFormat(family, fitSize, FontWeight.SemiBold, TextAlignment.Center, ParagraphAlignment.Near, WordWrapping.Wrap)
             : _format;

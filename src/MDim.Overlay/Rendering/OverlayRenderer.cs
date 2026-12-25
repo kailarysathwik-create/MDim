@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using MDim.Core.Audio;
 using MDim.Core.Lyrics;
+using MDim.Core.Media;
 using MDim.Core.Objects;
 using MDim.Core.Palette;
 using MDim.Core.Styles;
@@ -23,7 +24,7 @@ public sealed class OverlayRenderState
     public float LyricSizeScale { get; set; } = 1.0f;
     public MotionIntensity MotionIntensity { get; set; } = MotionIntensity.Calm;
     public string LightStyleId { get; set; } = "flow";
-    public string LyricStyleId { get; set; } = "big-line";
+    public string LyricStyleId { get; set; } = "handwriting";
     public float Thickness { get; set; } = 32f;
     public float Brightness { get; set; } = 0.9f;
     public float Speed { get; set; } = 1.0f;
@@ -59,6 +60,9 @@ public sealed class OverlayRenderer : IDisposable
     private GlyphAtlas? _glyphAtlas;
     private BundledFonts? _bundledFonts;
     private readonly SyncTelemetry _sync = new();
+    private readonly SongClockInterpolator _songClock = new();
+    private readonly List<double> _frameTimesMs = new(600);
+    private readonly Lock _metricsLock = new();
     private int _lastSyncWordKey = int.MinValue;
     private Thread? _renderThread;
     private volatile bool _stopRequested;
@@ -70,6 +74,24 @@ public sealed class OverlayRenderer : IDisposable
 
     public StyleRegistry Registry => _registry;
     public SyncTelemetry Sync => _sync;
+
+    public (int Frames, double AvgMs, double P95Ms, double MaxMs, int Over25Ms, double Fps) GetFrameStats()
+    {
+        double[] copy;
+        lock (_metricsLock)
+        {
+            if (_frameTimesMs.Count == 0)
+                return (0, 0, 0, 0, 0, 0);
+            copy = _frameTimesMs.ToArray();
+        }
+        Array.Sort(copy);
+        double avg = copy.Average();
+        double p95 = copy[Math.Min(copy.Length - 1, (int)(copy.Length * 0.95))];
+        double max = copy[^1];
+        int over25 = copy.Count(ms => ms > 25.0);
+        double fps = avg > 0 ? 1000.0 / avg : 0;
+        return (copy.Length, avg, p95, max, over25, fps);
+    }
 
     public OverlayRenderer(
         OverlayWindow window,
@@ -96,7 +118,7 @@ public sealed class OverlayRenderer : IDisposable
         registry.Register(new AsciiTypeLyricStyle());
         registry.Register(new BubblesLyricStyle());
         registry.Register(new DropLyricStyle());
-        registry.Register(new NeonHandwritingLyricStyle());
+        registry.Register(new SignatureHandwritingStyle());
         return registry;
     }
 
@@ -121,6 +143,7 @@ public sealed class OverlayRenderer : IDisposable
         _renderThread = new Thread(RenderLoop)
         {
             IsBackground = true,
+            Priority = ThreadPriority.AboveNormal,
             Name = "MDim.OverlayRenderer"
         };
         _renderThread.Start();
@@ -205,7 +228,8 @@ public sealed class OverlayRenderer : IDisposable
                 _annotatedLyrics = _objectMatcher.Annotate(snap.Lyrics);
             }
 
-            double songPos = (snap.SongPositionProvider?.Invoke() ?? 0.0) + snap.TimingOffsetSeconds;
+            double rawSongPos = (snap.SongPositionProvider?.Invoke() ?? 0.0) + snap.TimingOffsetSeconds;
+            double songPos = _songClock.Sample(rawSongPos, snap.IsActive);
             var lines = _annotatedLyrics.Lines;
             int lineIdx = lines.Count > 0 ? LyricsTimeline.LineAt(lines, songPos) : -1;
             var currentLine = lineIdx >= 0 && lineIdx < lines.Count ? lines[lineIdx] : null;
@@ -259,6 +283,7 @@ public sealed class OverlayRenderer : IDisposable
                 MotionIntensity: snap.MotionIntensity,
                 SongTempoFactor: TextMotionHelper.EstimateTempoFactor(currentLine));
 
+            var frameSw = Stopwatch.StartNew();
             _host.BeginDraw();
             var ctx = new D2DRenderContext(_host.Context, _host.DWrite, _glyphAtlas, _bundledFonts, frame);
 
@@ -271,6 +296,14 @@ public sealed class OverlayRenderer : IDisposable
             activeLyric?.Render(in ctx);
 
             _host.EndDrawAndPresent(syncInterval: 1);
+            frameSw.Stop();
+
+            lock (_metricsLock)
+            {
+                if (_frameTimesMs.Count >= 600)
+                    _frameTimesMs.RemoveAt(0);
+                _frameTimesMs.Add(frameSw.Elapsed.TotalMilliseconds);
+            }
 
             bool anyAnimated = (activeLight?.IsAnimated ?? false) || (activeLyric?.IsAnimated ?? false);
             if (!anyAnimated)
@@ -284,6 +317,10 @@ public sealed class OverlayRenderer : IDisposable
         _glyphAtlas = null;
         _bundledFonts?.Dispose();
         _bundledFonts = null;
+        foreach (var l in _registry.LightStyles)
+            if (l is IDisposable dl) dl.Dispose();
+        foreach (var ly in _registry.LyricStyles)
+            if (ly is IDisposable dly) dly.Dispose();
         _host.Dispose();
         _host = null;
     }

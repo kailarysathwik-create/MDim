@@ -39,6 +39,7 @@ public sealed class LyricObjectsRenderer
 
     private readonly List<ActiveObjectEffect> _active = new(4);
     private readonly List<AmbientParticle> _particles = new(24);
+    private ID2D1SolidColorBrush? _particleBrush;
     private int _lastLineIdx = int.MinValue;
     private int _lastWordIdx = -1;
     private bool _sideToggle;
@@ -184,8 +185,9 @@ public sealed class LyricObjectsRenderer
             else
             {
                 float r = p.Size * beatBoost;
-                using var brush = ctx.Canvas.CreateSolidColorBrush(new Color4(col.Rf, col.Gf, col.Bf, alpha));
-                ctx.Canvas.FillEllipse(new Ellipse(new Vector2(p.X, p.Y), r, r), brush);
+                _particleBrush ??= ctx.Canvas.CreateSolidColorBrush(new Color4(1f, 1f, 1f, 1f));
+                _particleBrush.Color = new Color4(col.Rf, col.Gf, col.Bf, alpha);
+                ctx.Canvas.FillEllipse(new Ellipse(new Vector2(p.X, p.Y), r, r), _particleBrush);
             }
         }
     }

@@ -157,15 +157,15 @@ public static class PreviewShotRenderer
         ], LyricsKind.Words);
 
         var flow = new FlowLightStyle();
-        var neon = new NeonHandwritingLyricStyle();
+        var signature = new SignatureHandwritingStyle();
         var big = new BigLineLyricStyle();
 
         var shots = new (string File, string Label, LyricDocument Doc, double SongTime, ID2DLyricStyle Style, float Bass, RgbColor P0, RgbColor P1, RgbColor P2)[]
         {
-            ("01_en_slow_writing.png", "EN Sacramento — Zhang-Suen centre-line mid-stroke + offset glow", enProto, 3.65, neon, 0.55f, new(53,242,255), new(255,47,179), new(123,77,255)),
-            ("02_en_fast_mid.png", "EN Sacramento — 'write me into the song' glowing pen tip", enSong, 2.15, neon, 0.80f, new(141,255,106), new(47,139,255), new(53,242,255)),
-            ("03_te_slow_clusters.png", "TE Mandali — Zhang-Suen centre-line live handwriting (mid-stroke)", teProto, 3.85, neon, 0.45f, new(255,210,63), new(123,77,255), new(255,47,179)),
-            ("04_te_fast_complete.png", "TE Mandali — Zhang-Suen complete 3-layer neon + pulse", teProto, 4.45, neon, 0.72f, new(255,210,63), new(123,77,255), new(255,47,179)),
+            ("01_en_slow_writing.png", "EN Sacramento — Signature handwriting mid-stroke", enProto, 3.65, signature, 0.55f, new(53,242,255), new(255,47,179), new(123,77,255)),
+            ("02_en_fast_mid.png", "EN Sacramento — 'write me into the song' signature pen", enSong, 2.15, signature, 0.80f, new(141,255,106), new(47,139,255), new(53,242,255)),
+            ("03_te_slow_clusters.png", "TE Mandali — Signature handwriting mid-stroke", teProto, 3.85, signature, 0.45f, new(255,210,63), new(123,77,255), new(255,47,179)),
+            ("04_te_fast_complete.png", "TE Mandali — Signature handwriting complete", teProto, 4.45, signature, 0.72f, new(255,210,63), new(123,77,255), new(255,47,179)),
             ("05_bigline_sora.png", "Big Line (Sora, balanced 2-line, work-area center)", enProto, 2.50, big, 0.65f, new(255,46,91), new(138,66,255), new(0,212,255))
         };
 
@@ -174,12 +174,9 @@ public static class PreviewShotRenderer
 
         foreach (var shot in shots)
         {
-            // Force clean fresh phrase trace per shot for neon style
-            if (shot.Style is NeonHandwritingLyricStyle n)
-            {
-                // render fresh state by using distinct synthetic line indices or re-instantiating neon
-            }
-            var styleToUse = shot.Style is NeonHandwritingLyricStyle ? new NeonHandwritingLyricStyle() : shot.Style;
+            var styleToUse = shot.Style is SignatureHandwritingStyle
+                ? new SignatureHandwritingStyle { AllowSyncTrace = true }
+                : shot.Style;
             try
             {
                 int lineIdx = LyricsTimeline.LineAt(shot.Doc.Lines, shot.SongTime);
@@ -246,7 +243,7 @@ public static class PreviewShotRenderer
                     disp.Dispose();
             }
         }
-        neon.Dispose();
+        signature.Dispose();
 
         d2dContext.Target = null;
         d3dContext.Dispose();

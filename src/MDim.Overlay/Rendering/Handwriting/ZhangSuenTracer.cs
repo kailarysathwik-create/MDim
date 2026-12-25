@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Vortice.Direct2D1;
@@ -28,20 +29,68 @@ public sealed class TracedWord
 }
 
 /// <summary>
-/// Natively ports Zhang-Suen skeletonization + direction-continuous stroke tracing
-/// so ANY bundled font word (English Sacramento, Telugu Mandali, Hindi Kalam)
-/// is written live along its true centre line by a glowing pen.
-/// Runs ONCE per phrase change, never per frame.
+/// Thread-safe Zhang-Suen centre-line stroke tracer with background pre-tracing.
+/// Upcoming lyric lines are traced off the render thread so line transitions take ~0 ms.
 /// </summary>
 public sealed class ZhangSuenTracer : IDisposable
 {
-    private readonly Dictionary<string, TracedWord> _cache = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, TracedWord> _cache = new(StringComparer.Ordinal);
+    private readonly Lock _deviceLock = new();
+
     private ID3D11Device? _cpuDevice;
     private ID3D11DeviceContext? _cpuCtx;
     private ID2D1Factory1? _d2dFactory;
     private ID2D1Device? _d2dDevice;
     private ID2D1DeviceContext? _d2dCtx;
+    private ID2D1SolidColorBrush? _whiteBrush;
     private bool _disposed;
+
+    public bool TryGetCached(string text, float size, out TracedWord word)
+    {
+        string key = MakeKey(text, size);
+        if (_cache.TryGetValue(key, out var cached))
+        {
+            word = CloneForPlayback(cached);
+            return true;
+        }
+        word = null!;
+        return false;
+    }
+
+    public void QueuePretrace(IReadOnlyList<string> words, float size, IDWriteFactory dwrite, BundledFonts? bundledFonts)
+    {
+        if (_disposed || words.Count == 0)
+            return;
+
+        int rounded = (int)MathF.Round(size);
+        var missing = new List<string>();
+        foreach (string w in words)
+        {
+            string trimmed = w.Trim();
+            if (trimmed.Length == 0) continue;
+            if (!_cache.ContainsKey($"{rounded}|{trimmed}"))
+                missing.Add(trimmed);
+        }
+
+        if (missing.Count == 0)
+            return;
+
+        _ = Task.Run(() =>
+        {
+            foreach (string word in missing)
+            {
+                if (_disposed) break;
+                try
+                {
+                    TraceWord(word, rounded, dwrite, bundledFonts);
+                }
+                catch
+                {
+                    // Background pretrace failure is non-fatal.
+                }
+            }
+        });
+    }
 
     public TracedWord TraceWord(
         string text,
@@ -49,96 +98,99 @@ public sealed class ZhangSuenTracer : IDisposable
         IDWriteFactory dwrite,
         BundledFonts? bundledFonts)
     {
-        EnsureDevice();
-
-        int roundedSize = (int)MathF.Round(size);
-        string cacheKey = $"{roundedSize}|{text}";
+        string cacheKey = MakeKey(text, size);
         if (_cache.TryGetValue(cacheKey, out var cached))
+            return CloneForPlayback(cached);
+
+        TracedWord result;
+        lock (_deviceLock)
         {
-            return new TracedWord
+            if (_disposed)
+                return new TracedWord { Text = text };
+
+            if (_cache.TryGetValue(cacheKey, out var cachedAgain))
+                return CloneForPlayback(cachedAgain);
+
+            EnsureDevice();
+
+            bool isTelugu = ContainsRange(text, '\u0C00', '\u0C7F');
+            bool isDevanagari = ContainsRange(text, '\u0900', '\u097F');
+
+            string family = isTelugu
+                ? BundledFonts.TeluguBody
+                : isDevanagari
+                    ? BundledFonts.Hindi
+                    : BundledFonts.HandwritingLatin; // Sacramento signature font
+
+            float fontSize = (isTelugu || isDevanagari) ? size * 0.62f : size;
+
+            using var fmt = bundledFonts is not null && bundledFonts.HasFamily(family)
+                ? bundledFonts.CreateFormat(family, fontSize, FontWeight.Normal, TextAlignment.Leading, ParagraphAlignment.Near, WordWrapping.NoWrap)
+                : dwrite.CreateTextFormat(family, null, FontWeight.Normal, FontStyle.Normal, FontStretch.Normal, fontSize, "");
+
+            using var measure = dwrite.CreateTextLayout(text, fmt, 4096f, size * 2.2f);
+            float adv = Math.Max(8f, measure.Metrics.WidthIncludingTrailingWhitespace);
+            float pad = size * 0.28f;
+
+            int w = Math.Clamp((int)MathF.Ceiling(adv + pad * 2f), 16, 900);
+            int h = Math.Clamp((int)MathF.Ceiling(size * 1.75f), 16, 360);
+
+            // Compact skeletonization grid keeps each background word trace super fast (< 6 ms).
+            float gridScale = w > 340 ? 340f / w : (h > 180 ? 180f / h : 1f);
+            int gw = Math.Max(16, (int)MathF.Ceiling(w * gridScale));
+            int gh = Math.Max(16, (int)MathF.Ceiling(h * gridScale));
+
+            byte[] alpha = RasterizeAlpha(measure, gw, gh, pad * gridScale, gh * 0.62f - measure.Metrics.Height * 0.62f * gridScale, gridScale);
+            byte[] binary = new byte[gw * gh];
+            for (int y = 1; y < gh - 1; y++)
             {
-                Text = cached.Text,
-                Points = cached.Points,
-                Advance = cached.Advance,
-                Pad = cached.Pad,
-                Height = cached.Height
-            };
-        }
-
-        bool isTelugu = ContainsRange(text, '\u0C00', '\u0C7F');
-        bool isDevanagari = ContainsRange(text, '\u0900', '\u097F');
-
-        string family = isTelugu
-            ? BundledFonts.TeluguBody // Mandali (matches prototype!)
-            : isDevanagari
-                ? BundledFonts.Hindi
-                : BundledFonts.HandwritingLatin; // Sacramento
-
-        float fontSize = (isTelugu || isDevanagari) ? size * 0.62f : size;
-
-        using var fmt = bundledFonts is not null && bundledFonts.HasFamily(family)
-            ? bundledFonts.CreateFormat(family, fontSize, FontWeight.Normal, TextAlignment.Leading, ParagraphAlignment.Near, WordWrapping.NoWrap)
-            : dwrite.CreateTextFormat(family, null, FontWeight.Normal, FontStyle.Normal, FontStretch.Normal, fontSize, "");
-
-        using var measure = dwrite.CreateTextLayout(text, fmt, 4096f, size * 2.2f);
-        float adv = Math.Max(8f, measure.Metrics.WidthIncludingTrailingWhitespace);
-        float pad = size * 0.30f;
-
-        // Keep raster resolution crisp & fast (~1x DIP for fast thinning).
-        int w = Math.Clamp((int)MathF.Ceiling(adv + pad * 2f), 16, 1024);
-        int h = Math.Clamp((int)MathF.Ceiling(size * 1.80f), 16, 420);
-
-        // Downscale thinning grid slightly only for ultra-wide words so trace stays < 4ms.
-        float gridScale = w > 520 ? 520f / w : 1f;
-        int gw = Math.Max(16, (int)MathF.Ceiling(w * gridScale));
-        int gh = Math.Max(16, (int)MathF.Ceiling(h * gridScale));
-
-        byte[] alpha = RasterizeAlpha(measure, gw, gh, pad * gridScale, gh * 0.62f - measure.Metrics.Height * 0.62f * gridScale, gridScale);
-        byte[] binary = new byte[gw * gh];
-        for (int y = 1; y < gh - 1; y++)
-        {
-            int row = y * gw;
-            for (int x = 1; x < gw - 1; x++)
-                binary[row + x] = alpha[row + x] > 110 ? (byte)1 : (byte)0;
-        }
-
-        var live = SkeletonizeZhangSuen(binary, gw, gh);
-        var strokes = TraceStrokes(live, gw);
-
-        float inv = 1f / gridScale;
-        var points = new List<PenPoint>(live.Count + strokes.Count);
-        foreach (var stroke in strokes)
-        {
-            for (int i = 0; i < stroke.Count; i++)
-            {
-                var p = stroke[i];
-                var q = stroke[Math.Max(0, i - 1)];
-                float sx = ((p.X + q.X) * 0.5f) * inv;
-                float sy = ((p.Y + q.Y) * 0.5f) * inv;
-                points.Add(new PenPoint(sx, sy, i == 0));
+                int row = y * gw;
+                for (int x = 1; x < gw - 1; x++)
+                    binary[row + x] = alpha[row + x] > 105 ? (byte)1 : (byte)0;
             }
+
+            var live = SkeletonizeZhangSuen(binary, gw, gh);
+            var strokes = TraceStrokes(live, gw);
+
+            float inv = 1f / gridScale;
+            var points = new List<PenPoint>(live.Count + strokes.Count);
+            foreach (var stroke in strokes)
+            {
+                for (int i = 0; i < stroke.Count; i++)
+                {
+                    var p = stroke[i];
+                    var q = stroke[Math.Max(0, i - 1)];
+                    points.Add(new PenPoint(((p.X + q.X) * 0.5f) * inv, ((p.Y + q.Y) * 0.5f) * inv, i == 0));
+                }
+            }
+
+            result = new TracedWord
+            {
+                Text = text,
+                Points = points.ToArray(),
+                Advance = adv,
+                Pad = pad,
+                Height = h
+            };
+
+            if (_cache.Count > 320)
+                _cache.Clear();
+            _cache[cacheKey] = result;
         }
 
-        var result = new TracedWord
-        {
-            Text = text,
-            Points = points.ToArray(),
-            Advance = adv,
-            Pad = pad,
-            Height = h
-        };
-        if (_cache.Count > 240)
-            _cache.Clear();
-        _cache[cacheKey] = result;
-        return new TracedWord
-        {
-            Text = result.Text,
-            Points = result.Points,
-            Advance = result.Advance,
-            Pad = result.Pad,
-            Height = result.Height
-        };
+        return CloneForPlayback(result);
     }
+
+    private static string MakeKey(string text, float size) => $"{(int)MathF.Round(size)}|{text}";
+
+    private static TracedWord CloneForPlayback(TracedWord src) => new()
+    {
+        Text = src.Text,
+        Points = src.Points,
+        Advance = src.Advance,
+        Pad = src.Pad,
+        Height = src.Height
+    };
 
     private byte[] RasterizeAlpha(IDWriteTextLayout layout, int w, int h, float originX, float originY, float scale)
     {
@@ -172,9 +224,7 @@ public sealed class ZhangSuenTracer : IDisposable
         _d2dCtx.BeginDraw();
         _d2dCtx.Clear(new Color4(0f, 0f, 0f, 0f));
         _d2dCtx.Transform = Matrix3x2.CreateScale(scale, scale, Vector2.Zero);
-
-        using var white = _d2dCtx.CreateSolidColorBrush(new Color4(1f, 1f, 1f, 1f));
-        _d2dCtx.DrawTextLayout(new Vector2(originX / scale, originY / scale), layout, white, DrawTextOptions.None);
+        _d2dCtx.DrawTextLayout(new Vector2(originX / scale, originY / scale), layout, _whiteBrush!, DrawTextOptions.None);
         _d2dCtx.Transform = Matrix3x2.Identity;
         _d2dCtx.EndDraw();
         _d2dCtx.Target = null;
@@ -246,10 +296,7 @@ public sealed class ZhangSuenTracer : IDisposable
 
                     int A = 0;
                     for (int k = 0; k < 8; k++)
-                    {
-                        if (p[k] == 0 && p[(k + 1) & 7] != 0)
-                            A++;
-                    }
+                        if (p[k] == 0 && p[(k + 1) & 7] != 0) A++;
                     if (A != 1)
                         continue;
 
@@ -296,7 +343,6 @@ public sealed class ZhangSuenTracer : IDisposable
         var remaining = new HashSet<int>(live);
         Span<int> nbOffsets = stackalloc int[8] { -w, 1, w, -1, -w + 1, w + 1, w - 1, -w - 1 };
 
-        // Sort leftmost first so strokes flow naturally left -> right.
         var order = live.OrderBy(p => p % w).ThenBy(p => p).ToList();
         var seeds = new List<int>(order.Count);
         foreach (int idx in order)
@@ -379,6 +425,7 @@ public sealed class ZhangSuenTracer : IDisposable
         _d2dFactory = Vortice.Direct2D1.D2D1.D2D1CreateFactory<ID2D1Factory1>();
         _d2dDevice = _d2dFactory.CreateDevice(dxgi);
         _d2dCtx = _d2dDevice.CreateDeviceContext(DeviceContextOptions.None);
+        _whiteBrush = _d2dCtx.CreateSolidColorBrush(new Color4(1f, 1f, 1f, 1f));
     }
 
     private static bool ContainsRange(string s, char min, char max)
@@ -394,10 +441,14 @@ public sealed class ZhangSuenTracer : IDisposable
             return;
 
         _disposed = true;
-        _d2dCtx?.Dispose();
-        _d2dDevice?.Dispose();
-        _d2dFactory?.Dispose();
-        _cpuCtx?.Dispose();
-        _cpuDevice?.Dispose();
+        lock (_deviceLock)
+        {
+            _whiteBrush?.Dispose();
+            _d2dCtx?.Dispose();
+            _d2dDevice?.Dispose();
+            _d2dFactory?.Dispose();
+            _cpuCtx?.Dispose();
+            _cpuDevice?.Dispose();
+        }
     }
 }

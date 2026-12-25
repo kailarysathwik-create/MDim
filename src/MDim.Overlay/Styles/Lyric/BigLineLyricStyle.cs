@@ -58,7 +58,7 @@ public sealed class BigLineLyricStyle : ID2DLyricStyle
         var (breathGlow, floatY) = TextMotionHelper.HeldBreath(frame.SongPositionSeconds, holdAge, frame.MotionIntensity);
 
         string family = ctx.Fonts?.PickFamilyForText(current.Text, isDisplay: true) ?? BundledFonts.DisplayLatin;
-        float mainSize = NeonHandwritingLyricStyle.FitFontSize(ctx, current.Text, family, baseSize, maxW, maxLines: 2);
+        float mainSize = TextMotionHelper.FitFontSize(ctx, current.Text, family, baseSize, maxW, maxLines: 2);
 
         using var format = ctx.Fonts is not null
             ? ctx.Fonts.CreateFormat(family, mainSize, FontWeight.SemiBold, TextAlignment.Center, ParagraphAlignment.Near, WordWrapping.Wrap)

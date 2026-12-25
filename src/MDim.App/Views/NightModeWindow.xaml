@@ -1,0 +1,68 @@
+<Window x:Class="MDim.App.Views.NightModeWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="MDim Night Mode"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        Background="#000000"
+        Topmost="True"
+        ShowInTaskbar="False"
+        Cursor="None"
+        Focusable="True"
+        AllowsTransparency="False">
+
+    <Grid x:Name="RootGrid" Background="#000000">
+        <!-- Burn-in-safe drifting ambient clock + track readout (shown on primary monitor) -->
+        <Grid x:Name="InfoLayer" Visibility="Collapsed">
+            <!-- Idle / paused centered dim clock -->
+            <StackPanel x:Name="IdleClockPanel" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel.RenderTransform>
+                    <TranslateTransform x:Name="IdleShift" />
+                </StackPanel.RenderTransform>
+                <TextBlock x:Name="IdleTimeText" Text="00:00" FontSize="84" FontWeight="Light"
+                           Foreground="#52FFFFFF" HorizontalAlignment="Center" FontFamily="Segoe UI Light" />
+                <TextBlock x:Name="IdleDateText" Text="" FontSize="18"
+                           Foreground="#33FFFFFF" HorizontalAlignment="Center" Margin="0,4,0,18" />
+                <TextBlock x:Name="IdleTrackText" Text="Paused · Night Mode" FontSize="14"
+                           Foreground="#3CFFFFFF" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="680" />
+            </StackPanel>
+
+            <!-- Compact bottom ambient readout while music & lyrics play -->
+            <StackPanel x:Name="PlayingFooterPanel" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                        Margin="0,0,0,46" Visibility="Collapsed">
+                <StackPanel.RenderTransform>
+                    <TranslateTransform x:Name="PlayingShift" />
+                </StackPanel.RenderTransform>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                    <TextBlock x:Name="MiniClockText" Text="00:00" FontSize="16" FontWeight="SemiBold"
+                               Foreground="#44FFFFFF" Margin="0,0,14,0" VerticalAlignment="Center" />
+                    <TextBlock x:Name="MiniTrackText" Text="" FontSize="14"
+                               Foreground="#3AFFFFFF" TextTrimming="CharacterEllipsis" MaxWidth="620" VerticalAlignment="Center" />
+                </StackPanel>
+            </StackPanel>
+
+            <!-- Subtle Esc-hold exit progress indicator -->
+            <StackPanel x:Name="EscProgressPanel" HorizontalAlignment="Center" VerticalAlignment="Top"
+                        Margin="0,38,0,0" Opacity="0">
+                <StackPanel.RenderTransform>
+                    <TranslateTransform x:Name="HintShift" />
+                </StackPanel.RenderTransform>
+                <TextBlock Text="Hold Esc to exit Night Mode &amp; lock Windows" FontSize="12.5"
+                           Foreground="#88FFFFFF" HorizontalAlignment="Center" Margin="0,0,0,8" />
+                <Border Width="220" Height="5" CornerRadius="2.5" Background="#28FFFFFF" HorizontalAlignment="Center">
+                    <Border x:Name="EscProgressBar" Height="5" CornerRadius="2.5" Background="#CCFF4D77"
+                            HorizontalAlignment="Left" Width="0" />
+                </Border>
+            </StackPanel>
+
+            <!-- Ultra-dim hint -->
+            <TextBlock x:Name="HintText" Text="Hold Esc 2s or Alt+D+M to exit &amp; lock"
+                       FontSize="11" Foreground="#1EFFFFFF" HorizontalAlignment="Center"
+                       VerticalAlignment="Bottom" Margin="0,0,0,16">
+                <TextBlock.RenderTransform>
+                    <TranslateTransform x:Name="StaticHintShift" />
+                </TextBlock.RenderTransform>
+            </TextBlock>
+        </Grid>
+    </Grid>
+</Window>

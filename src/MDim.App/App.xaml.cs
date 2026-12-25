@@ -1,10 +1,10 @@
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Threading;
 using MDim.App.Services;
 using MDim.App.ViewModels;
 using MDim.App.Views;
+using MDim.Overlay.Windowing;
 
 namespace MDim.App;
 
@@ -19,11 +19,15 @@ public partial class App : Application
     private AppController? _controller;
     private TrayIconService? _tray;
     private SettingsWindow? _settingsWindow;
+    private readonly List<NightModeWindow> _nightWindows = [];
+    private StatusSnapshot? _latestStatus;
+    private bool _exitingNightMode;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         InstallExceptionHandlers();
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => PowerKeepAwake.Release();
 
         _singleInstance = new Mutex(true, MutexName, out bool isNew);
         if (!isNew)
@@ -47,8 +51,18 @@ public partial class App : Application
 
         try
         {
-            AppLogger.Info($"Starting MDim v1.0.0 (args: {string.Join(' ', e.Args)})");
+            AppLogger.Info($"Starting MDim v1.1.0 (args: {string.Join(' ', e.Args)})");
             _controller = new AppController();
+            _controller.NightModeRequested += (_, enable) =>
+                Dispatcher.InvokeAsync(() => { if (enable) EnterNightMode(); else ExitNightMode(lockSession: true); });
+            _controller.StatusChanged += (_, snap) =>
+                Dispatcher.InvokeAsync(() =>
+                {
+                    _latestStatus = snap;
+                    foreach (var nw in _nightWindows)
+                        nw.UpdatePlaybackInfo(snap.TrackLine, snap.IsPlaying);
+                });
+
             var vm = new SettingsViewModel(_controller);
             _settingsWindow = new SettingsWindow(vm, ExitCleanly);
             _tray = new TrayIconService(_controller, OpenSettings, ExitCleanly);
@@ -61,6 +75,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
+            PowerKeepAwake.Release();
             AppLogger.Error("Startup failed", ex);
             MessageBox.Show(
                 $"MDim encountered an error while starting.\n\nDetails were saved to:\n{AppLogger.LogPath}\n\n{ex.Message}",
@@ -71,10 +86,73 @@ public partial class App : Application
         }
     }
 
+    private void EnterNightMode()
+    {
+        if (_controller is null || _controller.IsNightMode || _nightWindows.Count > 0)
+            return;
+
+        AppLogger.Info("Entering Night Mode");
+        _settingsWindow?.Hide();
+        PowerKeepAwake.Acquire();
+        _controller.SetNightModeActive(true);
+
+        var monitors = MonitorHelper.GetMonitors();
+        if (monitors.Count == 0)
+            monitors = [MonitorHelper.ResolveMonitor(0)];
+
+        int primaryIdx = _controller.Settings.MonitorIndex;
+        if (!monitors.Any(m => m.Index == primaryIdx))
+            primaryIdx = monitors[0].Index;
+
+        foreach (var mon in monitors)
+        {
+            bool showInfo = mon.Index == primaryIdx;
+            var win = new NightModeWindow(
+                mon,
+                showInfo,
+                exitAndLock: () => ExitNightMode(lockSession: true),
+                ensureOverlayOnTop: () => _controller?.EnsureOverlayOnTop());
+
+            if (_latestStatus is not null)
+                win.UpdatePlaybackInfo(_latestStatus.TrackLine, _latestStatus.IsPlaying);
+
+            _nightWindows.Add(win);
+            win.Show();
+        }
+
+        _controller.EnsureOverlayOnTop();
+    }
+
+    private void ExitNightMode(bool lockSession)
+    {
+        if (_exitingNightMode || _nightWindows.Count == 0)
+            return;
+
+        _exitingNightMode = true;
+        try
+        {
+            AppLogger.Info($"Exiting Night Mode (lock={lockSession})");
+            foreach (var win in _nightWindows)
+                win.CloseImmediately();
+            _nightWindows.Clear();
+
+            _controller?.SetNightModeActive(false);
+            PowerKeepAwake.Release();
+
+            if (lockSession)
+                PowerKeepAwake.LockSession();
+        }
+        finally
+        {
+            _exitingNightMode = false;
+        }
+    }
+
     private void InstallExceptionHandlers()
     {
         DispatcherUnhandledException += (_, args) =>
         {
+            PowerKeepAwake.Release();
             AppLogger.Error("Unhandled UI exception", args.Exception);
             args.Handled = true;
             MessageBox.Show(
@@ -86,6 +164,7 @@ public partial class App : Application
 
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
         {
+            PowerKeepAwake.Release();
             AppLogger.Error("Unhandled domain exception", args.ExceptionObject as Exception);
         };
 
@@ -112,7 +191,7 @@ public partial class App : Application
     {
         Dispatcher.Invoke(() =>
         {
-            if (_settingsWindow is null)
+            if (_settingsWindow is null || _controller?.IsNightMode == true)
                 return;
 
             if (!_settingsWindow.IsVisible)
@@ -130,6 +209,8 @@ public partial class App : Application
         Dispatcher.Invoke(() =>
         {
             AppLogger.Info("Exiting MDim cleanly");
+            ExitNightMode(lockSession: false);
+            PowerKeepAwake.Release();
             _wakeCts?.Cancel();
             _settingsWindow?.ForceClose();
             _tray?.Dispose();

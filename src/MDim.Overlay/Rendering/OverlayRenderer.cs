@@ -19,13 +19,16 @@ public sealed class OverlayRenderState
     public bool ShowGlow { get; set; } = true;
     public bool ShowLyrics { get; set; } = true;
     public bool LyricsOnDesktopOnly { get; set; } = true;
+    public bool FocusDimEnabled { get; set; } = true;
+    public float FocusDimIntensity { get; set; } = 0.40f;
+    public bool NightModeActive { get; set; } = false;
     public bool ShowObjects { get; set; } = true;
     public float ObjectIntensity { get; set; } = 0.7f;
     public float LyricVerticalPosition { get; set; } = -0.16f;
     public float LyricSizeScale { get; set; } = 1.18f;
     public MotionIntensity MotionIntensity { get; set; } = MotionIntensity.Calm;
     public string LightStyleId { get; set; } = "flow";
-    public string LyricStyleId { get; set; } = "handwriting";
+    public string LyricStyleId { get; set; } = "big-line";
     public float Thickness { get; set; } = 32f;
     public float Brightness { get; set; } = 0.9f;
     public float Speed { get; set; } = 1.0f;
@@ -68,6 +71,7 @@ public sealed class OverlayRenderer : IDisposable
     private double _lastDesktopCheckTime = -10.0;
     private bool _isDesktopVisible = true;
     private float _lyricVisibility = 1f;
+    private float _focusDimAlpha;
     private Thread? _renderThread;
     private volatile bool _stopRequested;
     private volatile bool _resizePending;
@@ -122,7 +126,6 @@ public sealed class OverlayRenderer : IDisposable
         registry.Register(new AsciiTypeLyricStyle());
         registry.Register(new BubblesLyricStyle());
         registry.Register(new DropLyricStyle());
-        registry.Register(new SignatureHandwritingStyle());
         return registry;
     }
 
@@ -222,7 +225,13 @@ public sealed class OverlayRenderer : IDisposable
             lastElapsed = now;
 
             // Check desktop visibility at ~4 Hz so lyrics only appear on the desktop (never over apps).
-            if (snap.LyricsOnDesktopOnly)
+            // In Night Mode, lyrics always stay visible over the pure black backdrop.
+            if (snap.NightModeActive)
+            {
+                _isDesktopVisible = true;
+                _lyricVisibility = 1f;
+            }
+            else if (snap.LyricsOnDesktopOnly)
             {
                 if (now - _lastDesktopCheckTime >= 0.25)
                 {
@@ -273,6 +282,24 @@ public sealed class OverlayRenderer : IDisposable
             float logicalH = _host.Height / _host.DpiScale;
             var curMon = _window.CurrentMonitor;
 
+            // Detect long instrumental gaps so Focus Dim smoothly lifts when no lyrics are being sung.
+            bool hasActiveSungLine = currentLine is not null && !string.IsNullOrWhiteSpace(currentLine.Text);
+            if (hasActiveSungLine && currentLine!.EndTime.HasValue && songPos > currentLine.EndTime.Value + 1.8)
+                hasActiveSungLine = false;
+
+            float targetDim = (!snap.NightModeActive && snap.IsActive && snap.ShowLyrics && snap.FocusDimEnabled && hasActiveSungLine && _lyricVisibility > 0.01f)
+                ? Math.Clamp(snap.FocusDimIntensity, 0f, 0.85f) * _lyricVisibility
+                : 0f;
+            float dimStep = dt / 0.60f; // Smooth 600 ms fade in/out
+            _focusDimAlpha = _focusDimAlpha < targetDim
+                ? Math.Min(targetDim, _focusDimAlpha + dimStep)
+                : Math.Max(targetDim, _focusDimAlpha - dimStep);
+
+            // Night Mode protects OLED/LCD screens with lower brightness and gentle slow pixel shift.
+            float effectiveBrightness = snap.NightModeActive ? Math.Min(snap.Brightness, 0.62f) * 0.72f : snap.Brightness;
+            float shiftX = snap.NightModeActive ? MathF.Sin((float)(now * 0.07)) * 18f : 0f;
+            float shiftY = snap.NightModeActive ? MathF.Cos((float)(now * 0.05)) * 12f : 0f;
+
             var frame = new StyleFrameContext(
                 ViewportWidth: logicalW,
                 ViewportHeight: logicalH,
@@ -283,7 +310,7 @@ public sealed class OverlayRenderer : IDisposable
                 Color1: snap.Color1,
                 Color2: snap.Color2,
                 Thickness: snap.Thickness,
-                Brightness: snap.Brightness,
+                Brightness: effectiveBrightness,
                 Speed: snap.Speed,
                 BassLevel: audio.BassLevel,
                 BeatTriggered: audio.BeatTriggered,
@@ -299,9 +326,9 @@ public sealed class OverlayRenderer : IDisposable
                 CurrentLine: currentLine,
                 SongPositionSeconds: songPos,
                 ShowObjects: snap.ShowObjects,
-                ObjectIntensity: snap.ObjectIntensity,
-                WorkAreaCenterX: curMon.WorkCenterXDip,
-                WorkAreaCenterY: curMon.WorkCenterYDip,
+                ObjectIntensity: snap.NightModeActive ? snap.ObjectIntensity * 0.55f : snap.ObjectIntensity,
+                WorkAreaCenterX: curMon.WorkCenterXDip + shiftX,
+                WorkAreaCenterY: curMon.WorkCenterYDip + shiftY,
                 LyricVerticalPosition: snap.LyricVerticalPosition,
                 LyricSizeScale: snap.LyricSizeScale,
                 MotionIntensity: snap.MotionIntensity,
@@ -315,6 +342,12 @@ public sealed class OverlayRenderer : IDisposable
             var activeLight = snap.ShowGlow ? _registry.GetLight(snap.LightStyleId) as ID2DLightStyle : null;
             bool drawLyricsNow = snap.ShowLyrics && _lyricVisibility > 0.005f;
             var activeLyric = drawLyricsNow ? _registry.GetLyric(snap.LyricStyleId) as ID2DLyricStyle : null;
+
+            // Focus Dim vignette sits behind lyrics & objects, darker around the lyric band.
+            if (_focusDimAlpha > 0.005f)
+            {
+                DrawFocusDim(_host.Context, logicalW, logicalH, frame.WorkAreaCenterX, frame.WorkAreaCenterY + frame.LyricVerticalPosition * (logicalH * 0.34f), _focusDimAlpha);
+            }
 
             activeLight?.Render(in ctx);
             if (snap.ShowObjects && activeLyric is not null)
@@ -349,6 +382,29 @@ public sealed class OverlayRenderer : IDisposable
             if (ly is IDisposable dly) dly.Dispose();
         _host.Dispose();
         _host = null;
+    }
+
+    private static void DrawFocusDim(
+        Vortice.Direct2D1.ID2D1DeviceContext canvas,
+        float w,
+        float h,
+        float cx,
+        float cy,
+        float alpha)
+    {
+        float rx = Math.Max(w * 0.62f, 380f);
+        float ry = Math.Max(h * 0.44f, 240f);
+        Vortice.Direct2D1.GradientStop[] stops =
+        [
+            new(0.00f, new Vortice.Mathematics.Color4(0f, 0f, 0f, Math.Clamp(alpha * 1.15f, 0f, 0.90f))),
+            new(0.45f, new Vortice.Mathematics.Color4(0f, 0f, 0f, Math.Clamp(alpha * 0.85f, 0f, 0.80f))),
+            new(1.00f, new Vortice.Mathematics.Color4(0f, 0f, 0f, Math.Clamp(alpha * 0.35f, 0f, 0.60f)))
+        ];
+        using var stopCol = canvas.CreateGradientStopCollection(stops, Vortice.Direct2D1.Gamma.Linear, Vortice.Direct2D1.ExtendMode.Clamp);
+        using var brush = canvas.CreateRadialGradientBrush(
+            new Vortice.Direct2D1.RadialGradientBrushProperties(new System.Numerics.Vector2(cx, cy), System.Numerics.Vector2.Zero, rx, ry),
+            stopCol);
+        canvas.FillRectangle(new Vortice.Mathematics.Rect(0f, 0f, w, h), brush);
     }
 
     public void Dispose()

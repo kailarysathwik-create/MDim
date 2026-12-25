@@ -24,10 +24,12 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool _showGlow;
     [ObservableProperty] private bool _showLyrics;
     [ObservableProperty] private bool _lyricsOnDesktopOnly;
+    [ObservableProperty] private bool _focusDimEnabled;
+    [ObservableProperty] private float _focusDimIntensity;
     [ObservableProperty] private bool _showObjects;
     [ObservableProperty] private float _objectIntensity;
     [ObservableProperty] private string _selectedLightStyleId = "flow";
-    [ObservableProperty] private string _selectedLyricStyleId = "handwriting";
+    [ObservableProperty] private string _selectedLyricStyleId = "big-line";
     [ObservableProperty] private MonitorDescriptor? _selectedMonitor;
     [ObservableProperty] private float _thickness;
     [ObservableProperty] private float _brightness;
@@ -76,6 +78,8 @@ public sealed partial class SettingsViewModel : ObservableObject
             ShowGlow = s.ShowGlow;
             ShowLyrics = s.ShowLyrics;
             LyricsOnDesktopOnly = s.LyricsOnDesktopOnly;
+            FocusDimEnabled = s.FocusDimEnabled;
+            FocusDimIntensity = s.FocusDimIntensity;
             ShowObjects = s.ShowObjects;
             ObjectIntensity = s.ObjectIntensity;
             SelectedLightStyleId = s.LightStyleId;
@@ -114,6 +118,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     partial void OnShowGlowChanged(bool value) { if (!_syncing) _controller.UpdateSettings(s => s.ShowGlow = value); }
     partial void OnShowLyricsChanged(bool value) { if (!_syncing) _controller.UpdateSettings(s => s.ShowLyrics = value); }
     partial void OnLyricsOnDesktopOnlyChanged(bool value) { if (!_syncing) _controller.UpdateSettings(s => s.LyricsOnDesktopOnly = value); }
+    partial void OnFocusDimEnabledChanged(bool value) { if (!_syncing) _controller.UpdateSettings(s => s.FocusDimEnabled = value); }
+    partial void OnFocusDimIntensityChanged(float value) { if (!_syncing) _controller.UpdateSettings(s => s.FocusDimIntensity = value); }
     partial void OnShowObjectsChanged(bool value) { if (!_syncing) _controller.UpdateSettings(s => s.ShowObjects = value); }
     partial void OnObjectIntensityChanged(float value) { if (!_syncing) _controller.UpdateSettings(s => s.ObjectIntensity = value); }
     partial void OnSelectedLightStyleIdChanged(string value) { if (!_syncing && !string.IsNullOrEmpty(value)) _controller.UpdateSettings(s => s.LightStyleId = value); }
@@ -147,6 +153,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand] private void OffsetLater() => _controller.AdjustOffset(+0.10);
     [RelayCommand] private void OffsetReset() => _controller.ResetOffset();
     [RelayCommand] private void OpenObjectsJson() => _controller.OpenObjectsJson();
+    [RelayCommand] private void EnterNightMode() => _controller.RequestToggleNightMode();
 
     [RelayCommand]
     private void ApplyPreset(string presetName)

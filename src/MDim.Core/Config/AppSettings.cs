@@ -10,11 +10,13 @@ public sealed class AppSettings
     public bool ShowGlow { get; set; } = true;
     public bool ShowLyrics { get; set; } = true;
     public bool LyricsOnDesktopOnly { get; set; } = true;
+    public bool FocusDimEnabled { get; set; } = true;
+    public float FocusDimIntensity { get; set; } = 0.40f;
     public bool ShowObjects { get; set; } = true;
     public float ObjectIntensity { get; set; } = 0.7f;
 
     public string LightStyleId { get; set; } = "flow";
-    public string LyricStyleId { get; set; } = "handwriting";
+    public string LyricStyleId { get; set; } = "big-line";
 
     public int MonitorIndex { get; set; } = 0;
     public string? MonitorDeviceName { get; set; }

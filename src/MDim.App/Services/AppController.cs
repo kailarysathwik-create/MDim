@@ -47,15 +47,18 @@ public sealed class AppController : IDisposable
     private LyricDocument _currentLyrics = LyricDocument.Empty;
     private NowPlayingSnapshot? _currentTrack;
     private bool _isPreviewMode;
+    private bool _isNightMode;
     private bool _disposed;
 
     public AppSettings Settings { get; }
     public IReadOnlyList<ILightStyle> LightStyles => _renderer.Registry.LightStyles;
     public IReadOnlyList<ILyricStyle> LyricStyles => _renderer.Registry.LyricStyles;
     public bool IsPreviewMode => _isPreviewMode;
+    public bool IsNightMode => _isNightMode;
 
     public event EventHandler<StatusSnapshot>? StatusChanged;
     public event EventHandler? SettingsChanged;
+    public event EventHandler<bool>? NightModeRequested;
 
     public AppController()
     {
@@ -123,6 +126,17 @@ public sealed class AppController : IDisposable
         RaiseStatus();
     }
 
+    public void RequestToggleNightMode() => NightModeRequested?.Invoke(this, !_isNightMode);
+
+    public void SetNightModeActive(bool active)
+    {
+        _isNightMode = active;
+        ApplyStateToRenderer();
+        RaiseStatus();
+    }
+
+    public void EnsureOverlayOnTop() => _window.EnsureTopMost();
+
     public void AdjustOffset(double deltaSeconds)
     {
         string key = ActiveTrackKey();
@@ -163,20 +177,23 @@ public sealed class AppController : IDisposable
     {
         switch (action)
         {
+            case HotkeyAction.ToggleNightMode:
+                RequestToggleNightMode();
+                break;
+            case HotkeyAction.ToggleFocusDim:
+                UpdateSettings(s => s.FocusDimEnabled = !s.FocusDimEnabled);
+                break;
+            case HotkeyAction.ToggleLyrics:
+                UpdateSettings(s => s.ShowLyrics = !s.ShowLyrics);
+                break;
+            case HotkeyAction.ToggleGlow:
+                UpdateSettings(s => s.ShowGlow = !s.ShowGlow);
+                break;
             case HotkeyAction.OffsetEarlier:
                 AdjustOffset(-0.10);
                 break;
             case HotkeyAction.OffsetLater:
                 AdjustOffset(+0.10);
-                break;
-            case HotkeyAction.OffsetReset:
-                ResetOffset();
-                break;
-            case HotkeyAction.ToggleGlow:
-                UpdateSettings(s => s.ShowGlow = !s.ShowGlow);
-                break;
-            case HotkeyAction.ToggleLyrics:
-                UpdateSettings(s => s.ShowLyrics = !s.ShowLyrics);
                 break;
         }
     }
@@ -238,6 +255,9 @@ public sealed class AppController : IDisposable
             s.ShowGlow = Settings.ShowGlow;
             s.ShowLyrics = Settings.ShowLyrics;
             s.LyricsOnDesktopOnly = Settings.LyricsOnDesktopOnly;
+            s.FocusDimEnabled = Settings.FocusDimEnabled;
+            s.FocusDimIntensity = Settings.FocusDimIntensity;
+            s.NightModeActive = _isNightMode;
             s.ShowObjects = Settings.ShowObjects;
             s.ObjectIntensity = Settings.ObjectIntensity;
             s.LightStyleId = Settings.LightStyleId;

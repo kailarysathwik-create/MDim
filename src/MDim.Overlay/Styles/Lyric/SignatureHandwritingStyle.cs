@@ -191,6 +191,15 @@ public sealed class SignatureHandwritingStyle : ID2DLyricStyle, IDisposable
         }
     }
 
+    private static float ComputeBaseSize(LyricLine line, float viewportW, float sizeScale)
+    {
+        int wordCount = line.Words is { Count: > 0 } wl
+            ? wl.Count
+            : line.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+        float punchBoost = wordCount <= 2 ? 1.16f : (line.Text.Length <= 14 ? 1.08f : 1.0f);
+        return Math.Min(198f, viewportW / 5.2f) * Math.Clamp(sizeScale, 0.5f, 1.8f) * punchBoost;
+    }
+
     private void PretraceUpcoming(
         IReadOnlyList<LyricLine> lines,
         int fromIdx,
@@ -203,19 +212,26 @@ public sealed class SignatureHandwritingStyle : ID2DLyricStyle, IDisposable
         if (targetIdx <= _pretracedUpToLine)
             return;
 
-        float candidateSize = Math.Min(185f, viewportW / 5.4f) * Math.Clamp(sizeScale, 0.5f, 1.8f);
-        var queue = new List<string>(24);
+        // Group queued words by the exact rounded font size PreparePhrase will request so cache lookups hit 100%.
+        var bySize = new Dictionary<int, List<string>>();
         for (int i = Math.Max(0, _pretracedUpToLine + 1); i <= targetIdx; i++)
         {
             var l = lines[i];
             if (string.IsNullOrWhiteSpace(l.Text)) continue;
+            int rounded = (int)MathF.Round(ComputeBaseSize(l, viewportW, sizeScale));
+            if (!bySize.TryGetValue(rounded, out var list))
+            {
+                list = [];
+                bySize[rounded] = list;
+            }
             if (l.Words is { Count: > 0 } wl)
-                foreach (var wd in wl) queue.Add(wd.Text);
+                foreach (var wd in wl) list.Add(wd.Text);
             else
-                queue.AddRange(l.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+                list.AddRange(l.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries));
         }
         _pretracedUpToLine = targetIdx;
-        _tracer.QueuePretrace(queue, candidateSize, dwrite, fonts);
+        foreach (var (sz, words) in bySize)
+            _tracer.QueuePretrace(words, sz, dwrite, fonts);
     }
 
     private void PreparePhrase(in D2DRenderContext ctx, LyricLine line, int lineIdx, float cx, float cy, bool allowSyncTrace)
@@ -238,10 +254,8 @@ public sealed class SignatureHandwritingStyle : ID2DLyricStyle, IDisposable
         if (rawWords.Count == 0)
             return;
 
-        float sizeScale = Math.Clamp(ctx.Frame.LyricSizeScale, 0.5f, 1.8f);
         // Short punchy phrases auto-scale up cleanly; long lines shrink to fit 82% width.
-        float punchBoost = rawWords.Count <= 2 ? 1.16f : (line.Text.Length <= 14 ? 1.08f : 1.0f);
-        float baseSize = Math.Min(198f, ctx.Frame.ViewportWidth / 5.2f) * sizeScale * punchBoost;
+        float baseSize = ComputeBaseSize(line, ctx.Frame.ViewportWidth, ctx.Frame.LyricSizeScale);
 
         // Grab cached strokes instantly; if any word is not yet pre-traced, kick off background trace without stalling the frame!
         var traced = new List<TracedWord>(rawWords.Count);

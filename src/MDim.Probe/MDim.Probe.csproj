@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\MDim.Core\MDim.Core.csproj" />
+    <ProjectReference Include="..\MDim.Overlay\MDim.Overlay.csproj" />
   </ItemGroup>
 
 </Project>

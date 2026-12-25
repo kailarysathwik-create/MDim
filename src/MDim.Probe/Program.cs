@@ -1,7 +1,25 @@
+using System.Globalization;
 using System.Text;
 using MDim.Core.Media;
+using MDim.Overlay.Rendering;
+using MDim.Overlay.Windowing;
 
 Console.OutputEncoding = Encoding.UTF8;
+
+if (args.Contains("--overlay", StringComparer.OrdinalIgnoreCase))
+{
+    RunOverlayDemo(args);
+    return;
+}
+
+if (args.Contains("--monitors", StringComparer.OrdinalIgnoreCase))
+{
+    MonitorHelper.EnablePerMonitorV2Dpi();
+    foreach (var m in MonitorHelper.GetMonitors())
+        Console.WriteLine($"{m.DisplayLabel} | bounds=({m.Left},{m.Top},{m.Width}x{m.Height}) | {m.DeviceName}");
+    return;
+}
+
 Console.Title = "MDim Probe (M1)";
 
 using var cts = new CancellationTokenSource();
@@ -46,6 +64,62 @@ catch (OperationCanceledException)
 }
 
 Console.WriteLine("\nStopped.");
+
+static void RunOverlayDemo(string[] args)
+{
+    MonitorHelper.EnablePerMonitorV2Dpi();
+    int monitorIndex = GetIntArg(args, "--monitor", 0);
+    float thickness = GetFloatArg(args, "--thickness", 32f);
+    float brightness = GetFloatArg(args, "--brightness", 0.9f);
+    double seconds = GetFloatArg(args, "--seconds", 0f);
+
+    var monitor = MonitorHelper.ResolveMonitor(monitorIndex);
+    Console.WriteLine($"MDim M2 Overlay — {monitor.DisplayLabel} ({monitor.DeviceName})");
+    Console.WriteLine($"Thickness={thickness:F0}px  Brightness={brightness:F2}  Click-through=ON");
+    Console.WriteLine(seconds > 0 ? $"Auto-closing in {seconds:F1}s..." : "Press Ctrl+C to exit.");
+
+    using var exit = new ManualResetEventSlim(false);
+    Console.CancelKeyPress += (_, e) =>
+    {
+        e.Cancel = true;
+        exit.Set();
+    };
+
+    using var window = new OverlayWindow(monitor);
+    using var renderer = new OverlayRenderer(window);
+    renderer.UpdateState(s =>
+    {
+        s.IsActive = true;
+        s.ShowGlow = true;
+        s.ShowLyrics = false;
+        s.LightStyleId = "still";
+        s.Thickness = thickness;
+        s.Brightness = brightness;
+    });
+    renderer.Start();
+
+    if (seconds > 0)
+        exit.Wait(TimeSpan.FromSeconds(seconds));
+    else
+        exit.Wait();
+
+    Console.WriteLine("Overlay closed.");
+}
+
+static int GetIntArg(string[] args, string name, int fallback)
+{
+    int idx = Array.FindIndex(args, a => string.Equals(a, name, StringComparison.OrdinalIgnoreCase));
+    return idx >= 0 && idx + 1 < args.Length && int.TryParse(args[idx + 1], out int v) ? v : fallback;
+}
+
+static float GetFloatArg(string[] args, string name, float fallback)
+{
+    int idx = Array.FindIndex(args, a => string.Equals(a, name, StringComparison.OrdinalIgnoreCase));
+    return idx >= 0 && idx + 1 < args.Length &&
+           float.TryParse(args[idx + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out float v)
+        ? v
+        : fallback;
+}
 
 static void RenderOnce(NowPlayingSnapshot? snap, DateTimeOffset now)
 {

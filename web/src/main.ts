@@ -7,8 +7,13 @@ import { DemoAudioEngine } from "./core/audio";
 import { CursorTrail } from "./core/cursorTrail";
 import { EdgeGlowController } from "./core/edgeGlow";
 import { mountColorPicker } from "./core/theme";
+import { mountAsciiCel } from "./sections/asciiCel";
+import { mountFinish } from "./sections/finish";
 import { mountHero } from "./sections/hero";
 import { runIntro } from "./sections/intro";
+import { mountLyrics } from "./sections/lyrics";
+import { mountNightMode } from "./sections/nightMode";
+import type { FisheyeObjectsController } from "./sections/fisheyeObjects";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -27,6 +32,18 @@ function boot(): void {
       lenis?.raf(time * 1000);
     });
     gsap.ticker.lagSmoothing(0);
+  }
+
+  // Top progress rail tracking full 6-dimension journey
+  const railFill = document.getElementById("journey-rail-fill");
+  if (railFill) {
+    ScrollTrigger.create({
+      start: 0,
+      end: "max",
+      onUpdate: (self) => {
+        railFill.style.transform = `scaleX(${self.progress.toFixed(4)})`;
+      }
+    });
   }
 
   // Core systems
@@ -56,8 +73,44 @@ function boot(): void {
   demoBtn?.addEventListener("click", () => { void handleDemoToggle(); });
   heroDemoBtn?.addEventListener("click", () => { void handleDemoToggle(); });
 
-  // Mount Hero & trigger Intro -> Hero handoff
+  // Mount Dimensions 01, 02, 03, 05, 06 immediately
   const hero = mountHero();
+  const lyrics = mountLyrics();
+  const asciiCel = mountAsciiCel();
+  const nightMode = mountNightMode(edgeGlow);
+  mountFinish(edgeGlow);
+
+  // Strictly lazy-load Three.js + GLSL fisheye tunnel when approaching Dimension 04
+  let fisheyeCtrl: FisheyeObjectsController | null = null;
+  let fisheyeLoading = false;
+  const objectsTrack = document.getElementById("objects-track");
+  if (objectsTrack) {
+    const loadFisheye = () => {
+      if (fisheyeLoading || fisheyeCtrl) return;
+      fisheyeLoading = true;
+      import("./sections/fisheyeObjects")
+        .then((mod) => {
+          fisheyeCtrl = mod.mountFisheyeObjects();
+          ScrollTrigger.refresh();
+        })
+        .catch(() => {
+          fisheyeLoading = false;
+        });
+    };
+
+    const lazyObserver = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          loadFisheye();
+          lazyObserver.disconnect();
+        }
+      },
+      { rootMargin: "900px 0px" }
+    );
+    lazyObserver.observe(objectsTrack);
+  }
+
+  // Kick off Intro -> Hero handoff
   void runIntro(edgeGlow, () => hero.playWrite());
 
   // Unified 60fps render loop
@@ -70,6 +123,10 @@ function boot(): void {
     edgeGlow.render(dt, sample);
     cursorTrail.render(dt);
     hero.update(dt, sample);
+    lyrics.update(dt, sample);
+    asciiCel.update(dt, sample);
+    fisheyeCtrl?.update(dt, sample);
+    nightMode.update(dt, sample);
 
     requestAnimationFrame(frame);
   };

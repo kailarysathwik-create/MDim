@@ -10,9 +10,11 @@
   },
   "dependencies": {
     "gsap": "^3.12.7",
-    "lenis": "^1.1.20"
+    "lenis": "^1.1.20",
+    "three": "^0.188.0"
   },
   "devDependencies": {
+    "@types/three": "^0.188.0",
     "typescript": "^5.7.3",
     "vite": "^6.2.0"
   }

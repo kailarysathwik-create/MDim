@@ -14,6 +14,8 @@ export class EdgeGlowController {
   private phase = 0;
   private reveal = 0;
   private beatFlash = 0;
+  private moodScale = 1;
+  private targetMoodScale = 1;
   private w = 0;
   private h = 0;
 
@@ -37,6 +39,10 @@ export class EdgeGlowController {
 
   public setReveal(v: number): void {
     this.reveal = Math.max(0, Math.min(1, v));
+  }
+
+  public setMoodScale(v: number): void {
+    this.targetMoodScale = Math.max(0.15, Math.min(1.6, v));
   }
 
   private resize(): void {
@@ -79,12 +85,13 @@ export class EdgeGlowController {
     if (this.reveal <= 0.01) return;
 
     this.phase = (this.phase + dt * 0.14) % 1;
+    this.moodScale += (this.targetMoodScale - this.moodScale) * Math.min(1, dt * 4.5);
     if (audio.beat) this.beatFlash = 1;
     else this.beatFlash = Math.max(0, this.beatFlash - dt * 3.8);
 
     const { lightA, lightB } = getTheme();
-    const depth = Math.min(w, h) * (0.085 + audio.bass * 0.055 + this.beatFlash * 0.032) * (0.55 + this.reveal * 0.45);
-    const alpha = Math.min(0.95, (0.52 + audio.bass * 0.34 + this.beatFlash * 0.22) * this.reveal);
+    const depth = Math.min(w, h) * (0.085 + audio.bass * 0.055 + this.beatFlash * 0.032) * (0.55 + this.reveal * 0.45) * (0.5 + this.moodScale * 0.5);
+    const alpha = Math.min(0.95, (0.52 + audio.bass * 0.34 + this.beatFlash * 0.22) * this.reveal * this.moodScale);
 
     const pShift = Math.sin(this.phase * Math.PI * 2) * 0.5 + 0.5;
     const stopA = Math.max(0.14, Math.min(0.86, pShift));

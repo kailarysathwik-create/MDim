@@ -18,13 +18,13 @@ Native Windows 10/11 desktop app combining reactive **screen-edge music lighting
 ## Installation
 
 ### Option 1: Setup Installer (recommended)
-Download and run `MDim-Setup-1.1.0-win-x64.exe`.
+Download and run `MDim-Setup-1.2.0-win-x64.exe`.
 - Requires Windows 10 (build 19041+) or Windows 11 (64-bit).
 - No separate .NET runtime needed (fully self-contained).
 - Installs per-user by default (no admin required) with optional desktop shortcut and Start with Windows.
 
 ### Option 2: Portable Zip
-Extract `MDim-1.1.0-win-x64-portable.zip` anywhere and launch `MDim.exe`.
+Extract `MDim-1.2.0-win-x64-portable.zip` anywhere and launch `MDim.exe`.
 
 Closing the Settings window keeps MDim running in your **system tray**. Double-clicking `MDim.exe` or the desktop shortcut while running brings Settings straight back to the front.
 
@@ -62,7 +62,7 @@ Prerequisites: `.NET 10 SDK` (Windows), and optionally `Inno Setup 6` (`JRSoftwa
 dotnet test tests/MDim.Core.Tests/MDim.Core.Tests.csproj -c Release
 
 # Build release exe, portable zip, SHA256SUMS.txt, and Setup installer
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-release.ps1 -Version 1.1.0
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-release.ps1 -Version 1.2.0
 ```
 
 ## License & Notices

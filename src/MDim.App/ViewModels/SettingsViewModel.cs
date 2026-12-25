@@ -26,6 +26,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool _lyricsOnDesktopOnly;
     [ObservableProperty] private bool _focusDimEnabled;
     [ObservableProperty] private float _focusDimIntensity;
+    [ObservableProperty] private bool _fisheyeEnabled;
+    [ObservableProperty] private float _fisheyeIntensity;
+    [ObservableProperty] private int _syncOffsetMs;
     [ObservableProperty] private bool _showObjects;
     [ObservableProperty] private float _objectIntensity;
     [ObservableProperty] private string _selectedLightStyleId = "flow";
@@ -80,6 +83,9 @@ public sealed partial class SettingsViewModel : ObservableObject
             LyricsOnDesktopOnly = s.LyricsOnDesktopOnly;
             FocusDimEnabled = s.FocusDimEnabled;
             FocusDimIntensity = s.FocusDimIntensity;
+            FisheyeEnabled = s.FisheyeEnabled;
+            FisheyeIntensity = s.FisheyeIntensity;
+            SyncOffsetMs = s.SyncOffsetMs;
             ShowObjects = s.ShowObjects;
             ObjectIntensity = s.ObjectIntensity;
             SelectedLightStyleId = s.LightStyleId;
@@ -120,6 +126,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     partial void OnLyricsOnDesktopOnlyChanged(bool value) { if (!_syncing) _controller.UpdateSettings(s => s.LyricsOnDesktopOnly = value); }
     partial void OnFocusDimEnabledChanged(bool value) { if (!_syncing) _controller.UpdateSettings(s => s.FocusDimEnabled = value); }
     partial void OnFocusDimIntensityChanged(float value) { if (!_syncing) _controller.UpdateSettings(s => s.FocusDimIntensity = value); }
+    partial void OnFisheyeEnabledChanged(bool value) { if (!_syncing) _controller.UpdateSettings(s => s.FisheyeEnabled = value); }
+    partial void OnFisheyeIntensityChanged(float value) { if (!_syncing) _controller.UpdateSettings(s => s.FisheyeIntensity = value); }
+    partial void OnSyncOffsetMsChanged(int value) { if (!_syncing) _controller.UpdateSettings(s => s.SyncOffsetMs = value); }
     partial void OnShowObjectsChanged(bool value) { if (!_syncing) _controller.UpdateSettings(s => s.ShowObjects = value); }
     partial void OnObjectIntensityChanged(float value) { if (!_syncing) _controller.UpdateSettings(s => s.ObjectIntensity = value); }
     partial void OnSelectedLightStyleIdChanged(string value) { if (!_syncing && !string.IsNullOrEmpty(value)) _controller.UpdateSettings(s => s.LightStyleId = value); }

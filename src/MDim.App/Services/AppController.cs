@@ -43,6 +43,7 @@ public sealed class AppController : IDisposable
     private readonly Stopwatch _demoClock = Stopwatch.StartNew();
 
     private string? _lastTrackKey;
+    private int _trackGeneration;
     private (RgbColor C0, RgbColor C1, RgbColor C2) _albumColors = PalettePresets.DefaultTriplet;
     private LyricDocument _currentLyrics = LyricDocument.Empty;
     private NowPlayingSnapshot? _currentTrack;
@@ -218,6 +219,7 @@ public sealed class AppController : IDisposable
         if (snap is not null && snap.HasTrack && !string.Equals(key, _lastTrackKey, StringComparison.Ordinal))
         {
             _lastTrackKey = key;
+            _trackGeneration++;
             _currentLyrics = LyricDocument.Empty;
             ApplyStateToRenderer();
             RaiseStatus();
@@ -246,7 +248,7 @@ public sealed class AppController : IDisposable
     {
         var (c0, c1, c2) = ResolveActivePalette();
         bool active = _isPreviewMode || (_currentTrack?.IsPlaying ?? false);
-        double offset = _offsetStore.Get(ActiveTrackKey());
+        double offset = (_isPreviewMode ? 0.0 : Settings.SyncOffsetMs / 1000.0) + _offsetStore.Get(ActiveTrackKey());
         var lyrics = _isPreviewMode ? _demoLyrics : _currentLyrics;
 
         _renderer.UpdateState(s =>
@@ -257,7 +259,10 @@ public sealed class AppController : IDisposable
             s.LyricsOnDesktopOnly = Settings.LyricsOnDesktopOnly;
             s.FocusDimEnabled = Settings.FocusDimEnabled;
             s.FocusDimIntensity = Settings.FocusDimIntensity;
+            s.FisheyeEnabled = Settings.FisheyeEnabled;
+            s.FisheyeIntensity = Settings.FisheyeIntensity;
             s.NightModeActive = _isNightMode;
+            s.TrackGeneration = _trackGeneration;
             s.ShowObjects = Settings.ShowObjects;
             s.ObjectIntensity = Settings.ObjectIntensity;
             s.LightStyleId = Settings.LightStyleId;
@@ -311,7 +316,9 @@ public sealed class AppController : IDisposable
         string player = _currentTrack?.FriendlyPlayerName ?? "Idle";
         string track = _currentTrack?.FormatSummary() ?? "(nothing playing)";
         string lyr = _currentLyrics.Lines.Count > 0
-            ? $"{_currentLyrics.Kind} ({_currentLyrics.Lines.Count} lines)"
+            ? (_currentLyrics.Kind == LyricsKind.Estimated
+                ? $"Unsynced/estimated ({_currentLyrics.Lines.Count} lines)"
+                : $"{_currentLyrics.Kind} ({_currentLyrics.Lines.Count} lines)")
             : (_currentTrack?.HasTrack == true ? "No lyrics found" : "Waiting for music");
 
         StatusChanged?.Invoke(this, new StatusSnapshot(

@@ -9,6 +9,7 @@ using MDim.Overlay.Objects;
 using MDim.Overlay.Rendering;
 using MDim.Overlay.Styles.Light;
 using MDim.Overlay.Styles.Lyric;
+using MDim.Overlay.Styles.Lyric.Effects;
 using MDim.Overlay.Windowing;
 
 namespace MDim.Overlay.Rendering;
@@ -149,6 +150,33 @@ public sealed class OverlayRenderer : IDisposable
         registry.Register(new BubblesLyricStyle());
         registry.Register(new DropLyricStyle());
         registry.Register(new FisheyeLyricStyle());
+
+        ID2DLyricStyle[] textEffects =
+        [
+            new SplitFlapLyricStyle(),
+            new TypewriterLyricStyle(),
+            new ScrambleDecodeLyricStyle(),
+            new MaskRiseLyricStyle(),
+            new GradientFlowLyricStyle(),
+            new WordStaggerLyricStyle(),
+            new VariableWeightLyricStyle(),
+            new MarkerHighlightLyricStyle(),
+            new NumberCountUpLyricStyle(),
+            new RotatingWordLyricStyle(),
+            new ScrollRevealLyricStyle(),
+            new OutlineToFillLyricStyle(),
+            new RgbGlitchLyricStyle(),
+            new TextOnPathLyricStyle(),
+            new SquiggleUnderlineLyricStyle(),
+            new Extrude3DLyricStyle(),
+            new TextMaskLyricStyle(),
+            new StrikeReplaceLyricStyle()
+        ];
+
+        registry.Register(new AutoMixLyricStyle(textEffects));
+        foreach (var fx in textEffects)
+            registry.Register(fx);
+
         return registry;
     }
 

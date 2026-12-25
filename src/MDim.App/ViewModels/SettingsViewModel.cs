@@ -229,6 +229,15 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand] private void OffsetReset() => _controller.ResetOffset();
     [RelayCommand] private void OpenObjectsJson() => _controller.OpenObjectsJson();
     [RelayCommand] private void EnterNightMode() => _controller.RequestToggleNightMode();
+    [RelayCommand]
+    private void SelectTextEffect(string styleId)
+    {
+        if (string.IsNullOrWhiteSpace(styleId))
+            return;
+        SelectedLyricStyleId = styleId;
+        if (!PreviewMode && _controller.Settings.ShowLyrics)
+            PreviewMode = true; // Instant live preview on click!
+    }
 
     [RelayCommand]
     private void StartTour()

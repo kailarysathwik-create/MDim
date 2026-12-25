@@ -673,6 +673,33 @@
                     </StackPanel>
                 </Border>
 
+                <!-- 18 Text Effects Quick Picker (with Live Preview) -->
+                <Border Style="{StaticResource ClayCard}">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,10">
+                            <TextBlock Text="18 TEXT EFFECTS PICKER (LIVE PREVIEW)" Style="{StaticResource SectionTitle}" Margin="4,0,0,0" VerticalAlignment="Center" />
+                            <Button Content="Auto Mix" HorizontalAlignment="Right" Padding="12,5" FontSize="11.5"
+                                    Style="{StaticResource ClayAccentButton}"
+                                    Command="{Binding SelectTextEffectCommand}" CommandParameter="fx-auto-mix" />
+                        </Grid>
+                        <ItemsControl ItemsSource="{Binding LyricStyles}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Content="{Binding DisplayName}" Margin="0,0,8,8" Padding="12,6" FontSize="11.5"
+                                            ToolTip="{Binding Description}"
+                                            Command="{Binding DataContext.SelectTextEffectCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding Id}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="Click any effect to preview live on screen (auto-enables Preview Demo Track if idle). Supports Telugu, Hindi, and Latin whole-cluster shaping."
+                                   FontSize="11" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="4,2,0,0" />
+                    </StackPanel>
+                </Border>
+
                 <!-- Lyrics Typography & Motion -->
                 <Border Style="{StaticResource ClayCard}">
                     <StackPanel>

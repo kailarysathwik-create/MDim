@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/MDim.App/MDim.App.csproj" />
     <Project Path="src/MDim.Core/MDim.Core.csproj" />
     <Project Path="src/MDim.Overlay/MDim.Overlay.csproj" />
     <Project Path="src/MDim.Probe/MDim.Probe.csproj" />

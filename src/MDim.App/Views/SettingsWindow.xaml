@@ -173,6 +173,8 @@
             <Setter Property="BorderBrush" Value="#55FFFFFF" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="15,8" />
+            <Setter Property="Margin" Value="0,2" />
+            <Setter Property="ClipToBounds" Value="False" />
             <Setter Property="FontSize" Value="12.5" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Cursor" Value="Hand" />
@@ -493,8 +495,11 @@
                         </StackPanel>
                     </StackPanel>
 
-                    <!-- Tactile 3D Clay Palette Swatches -->
+                    <!-- Header Tour Button & Tactile 3D Clay Palette Swatches -->
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="Tour" Command="{Binding StartTourCommand}" Margin="0,0,12,0"
+                                Padding="12,6" FontSize="11.5"
+                                ToolTip="Quick walkthrough of MDim's essential features." />
                         <Border Width="26" Height="26" CornerRadius="13" Background="{Binding Swatch0}" BorderBrush="#AAFFFFFF" BorderThickness="1.4" Margin="5,0" Effect="{StaticResource ClayShadowSm}" />
                         <Border Width="26" Height="26" CornerRadius="13" Background="{Binding Swatch1}" BorderBrush="#AAFFFFFF" BorderThickness="1.4" Margin="5,0" Effect="{StaticResource ClayShadowSm}" />
                         <Border Width="26" Height="26" CornerRadius="13" Background="{Binding Swatch2}" BorderBrush="#AAFFFFFF" BorderThickness="1.4" Margin="5,0" Effect="{StaticResource ClayShadowSm}" />

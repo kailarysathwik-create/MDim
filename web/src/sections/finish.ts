@@ -61,7 +61,10 @@ export function mountFinish(edgeGlow: EdgeGlowController): void {
           clipPath: "inset(0 0% 0 0)",
           duration: 0.64,
           stagger: 0.11,
-          ease: "power3.out"
+          ease: "power3.out",
+          onComplete: () => {
+            items.slice(2).forEach((el) => { el.style.clipPath = "none"; });
+          }
         }, 0.56);
       }
     });

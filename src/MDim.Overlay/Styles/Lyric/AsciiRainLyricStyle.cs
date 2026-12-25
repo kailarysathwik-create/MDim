@@ -55,8 +55,19 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle, IDisposable
         public char Glyph;
     }
 
+    private enum RainSpeedMode
+    {
+        Slow,   // < 2.0 wps: 1 word, full rain assembly and dissolve
+        Medium, // 2.0 - 3.5 wps: 2-3 words, quick 120 ms assembly
+        Fast    // > 3.5 wps: up to 4 words, already solid, lighting up in turn, rain background only
+    }
+
     private int _cachedLineIdx = int.MinValue;
     private int _cachedWordIdx = int.MinValue;
+    private int _cachedChunkStart = int.MinValue;
+    private RainSpeedMode _lineSpeedMode = RainSpeedMode.Slow;
+    private int _speedModeLineIdx = int.MinValue;
+    private double _chunkEnteredAt;
     private string _cachedWord = string.Empty;
     private float _cachedSizeScale;
     private float _cachedVertPos;
@@ -132,22 +143,60 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle, IDisposable
         float dt,
         float opacity)
     {
+        // Lock speed mode ONCE per phrase/line break so it never flickers mid-line!
+        if (ctx.Frame.CurrentLineIndex != _speedModeLineIdx)
+        {
+            _speedModeLineIdx = ctx.Frame.CurrentLineIndex;
+            _lineSpeedMode = ComputePhraseSpeedMode(line);
+        }
+
+        // Long held words (>= 1.15s) always get the full assembly & dissolve effect.
+        double curWordDur = 0.0;
+        if (line.Words is { Count: > 0 } wList && ctx.Frame.WordIndex >= 0)
+        {
+            int wi = Math.Clamp(ctx.Frame.WordIndex, 0, wList.Count - 1);
+            double wEnd = wi + 1 < wList.Count ? wList[wi + 1].Time : (line.EndTime ?? (wList[wi].Time + 0.8));
+            curWordDur = wList[wi].GetEffectiveEnd(wEnd) - wList[wi].Time;
+        }
+        var effectiveMode = curWordDur >= 1.15 ? RainSpeedMode.Slow : _lineSpeedMode;
+
+        // Build displayed chunk string based on speed mode (1 word / 2-3 words / up to 4 words).
+        int chunkSize = effectiveMode switch
+        {
+            RainSpeedMode.Medium => 3,
+            RainSpeedMode.Fast => 4,
+            _ => 1
+        };
+
+        string displayPhrase = activeWord;
+        int chunkStart = Math.Max(0, ctx.Frame.WordIndex);
+        int localHighlightIdx = 0;
+        IReadOnlyList<LyricWord>? lineWords = line.Words;
+        if (lineWords is { Count: > 0 } && ctx.Frame.WordIndex >= 0 && chunkSize > 1)
+        {
+            int wi = Math.Clamp(ctx.Frame.WordIndex, 0, lineWords.Count - 1);
+            chunkStart = (wi / chunkSize) * chunkSize;
+            int chunkEnd = Math.Min(lineWords.Count, chunkStart + chunkSize);
+            localHighlightIdx = wi - chunkStart;
+            displayPhrase = string.Join(" ", lineWords.Skip(chunkStart).Take(chunkEnd - chunkStart).Select(x => x.Text.Trim()).Where(x => x.Length > 0));
+        }
+
         bool layoutChanged = Math.Abs(w - _cachedW) > 1f ||
                              Math.Abs(h - _cachedH) > 1f ||
                              Math.Abs(sizeScale - _cachedSizeScale) > 0.01f ||
                              Math.Abs(frameVert(ctx) - _cachedVertPos) > 0.01f ||
                              _cachedTheme != VisualTheme.Cel;
 
-        bool isNewWord = ctx.Frame.CurrentLineIndex != _cachedLineIdx ||
-                         ctx.Frame.WordIndex != _cachedWordIdx ||
-                         !string.Equals(activeWord, _cachedWord, StringComparison.Ordinal) ||
-                         layoutChanged;
+        bool chunkChanged = ctx.Frame.CurrentLineIndex != _cachedLineIdx ||
+                            chunkStart != _cachedChunkStart ||
+                            !string.Equals(displayPhrase, _cachedWord, StringComparison.Ordinal) ||
+                            layoutChanged;
 
-        string wordFamily = ctx.Fonts?.PickFamilyForText(activeWord, isDisplay: true) ?? BundledFonts.DisplayLatin;
-        float baseSize = Math.Clamp(h * 0.125f, 58f, 128f) * sizeScale;
-        float fitSize = string.IsNullOrEmpty(activeWord)
+        string wordFamily = ctx.Fonts?.PickFamilyForText(displayPhrase, isDisplay: true) ?? BundledFonts.DisplayLatin;
+        float baseSize = Math.Clamp(h * (chunkSize > 1 ? 0.098f : 0.125f), 46f, 128f) * sizeScale;
+        float fitSize = string.IsNullOrEmpty(displayPhrase)
             ? baseSize
-            : TextMotionHelper.FitFontSize(ctx, activeWord, wordFamily, baseSize, w * 0.78f, maxLines: 1);
+            : TextMotionHelper.FitFontSize(ctx, displayPhrase, wordFamily, baseSize, w * 0.80f, maxLines: 1);
 
         using var wordFmt = ctx.Fonts is not null
             ? ctx.Fonts.CreateFormat(wordFamily, fitSize, FontWeight.Bold, TextAlignment.Center, ParagraphAlignment.Center, WordWrapping.NoWrap)
@@ -157,18 +206,17 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle, IDisposable
         float wordW = 240f;
         float wordH = fitSize * 1.2f;
         IDWriteTextLayout? wordLayout = null;
-        if (!string.IsNullOrEmpty(activeWord))
+        if (!string.IsNullOrEmpty(displayPhrase))
         {
-            wordLayout = ctx.DWrite.CreateTextLayout(activeWord, wordFmt, w * 0.84f, fitSize * 1.8f);
+            wordLayout = ctx.DWrite.CreateTextLayout(displayPhrase, wordFmt, w * 0.84f, fitSize * 1.8f);
             wordW = Math.Max(100f, wordLayout.Metrics.WidthIncludingTrailingWhitespace);
             wordH = Math.Max(fitSize * 0.95f, wordLayout.Metrics.Height);
         }
 
         try
         {
-            if (isNewWord)
+            if (chunkChanged)
             {
-                // Previous solid word breaks back into dim unshaded falling ASCII characters!
                 if (!layoutChanged && _celDrops.Count > 0)
                 {
                     foreach (var d in _celDrops)
@@ -186,16 +234,18 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle, IDisposable
 
                 _cachedLineIdx = ctx.Frame.CurrentLineIndex;
                 _cachedWordIdx = ctx.Frame.WordIndex;
-                _cachedWord = activeWord;
+                _cachedChunkStart = chunkStart;
+                _chunkEnteredAt = ctx.Frame.ElapsedSeconds;
+                _cachedWord = displayPhrase;
                 _cachedW = w;
                 _cachedH = h;
                 _cachedSizeScale = sizeScale;
                 _cachedVertPos = ctx.Frame.LyricVerticalPosition;
                 _cachedTheme = VisualTheme.Cel;
 
-                if (!string.IsNullOrEmpty(activeWord))
+                if (!string.IsNullOrEmpty(displayPhrase))
                 {
-                    int dropCount = Math.Clamp((int)(wordW / 15f), 20, 48);
+                    int dropCount = Math.Clamp((int)(wordW / 18f), 18, 44);
                     var rng = Random.Shared;
                     for (int i = 0; i < dropCount; i++)
                     {
@@ -218,21 +268,20 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle, IDisposable
                 }
             }
 
-            // Song-time assembly phase: 0..0.34 rush in, 0.28..0.88 solid cel word, 0.88..1.0 break & fall!
             float prog = line.Words is { Count: > 0 } && ctx.Frame.WordIndex >= 0
                 ? Math.Clamp(ctx.Frame.WordProgress, 0f, 1f)
                 : 0.55f;
+            float chunkAge = (float)Math.Max(0.0, ctx.Frame.ElapsedSeconds - _chunkEnteredAt);
 
             float cw = atlas.CellWidth * 0.78f;
             float ch = atlas.CellHeight * 0.78f;
             var dimRainCol = new Color4(ctx.Frame.Color0.Rf * 0.72f, ctx.Frame.Color0.Gf * 0.72f, ctx.Frame.Color0.Bf * 0.72f, 0.34f * opacity);
             int tick = (int)(ctx.Frame.ElapsedSeconds * 22.0);
 
-            // 1) Draw dim, unshaded rain characters (no outline, no shadow — only word & objects stand out!).
+            // 1) Draw dim, unshaded rain characters (no outline, no shadow).
             atlas.BeginBatch(ctx.Canvas, out var prevMode);
             try
             {
-                // Previous broken word falling down.
                 for (int i = _celFalling.Count - 1; i >= 0; i--)
                 {
                     var d = _celFalling[i];
@@ -252,30 +301,61 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle, IDisposable
                         new Color4(dimRainCol.R, dimRainCol.G, dimRainCol.B, alpha));
                 }
 
-                // Incoming rush-in rain during assembly (or break-apart exit at end of word).
-                if (prog < 0.40f)
+                if (effectiveMode == RainSpeedMode.Fast)
                 {
-                    foreach (var d in _celDrops)
+                    // Fast mode: dim rain stays gently in background only, no word assembly.
+                    for (int i = 0; i < _celDrops.Count; i++)
                     {
-                        float lt = Math.Clamp((prog - d.Delay) / 0.24f, 0f, 1f);
-                        float ease = 1f - MathF.Pow(1f - lt, 3f);
-                        float x = d.SpawnX + (d.TargetX - d.SpawnX) * ease + driftX;
-                        float y = d.SpawnY + (d.TargetY - d.SpawnY) * ease + driftY;
-                        char g = RainChars[Math.Abs(tick + (int)d.TargetX) % RainChars.Length];
-                        atlas.DrawChar(ctx.Canvas, g, x, y, cw, ch, dimRainCol);
+                        var d = _celDrops[i];
+                        float ry = (d.TargetY - 90f + ((float)ctx.Frame.ElapsedSeconds * d.FallSpeed + i * 37f) % 240f);
+                        char g = RainChars[Math.Abs(tick + i * 5) % RainChars.Length];
+                        atlas.DrawChar(ctx.Canvas, g, d.TargetX + driftX, ry, cw, ch,
+                            new Color4(dimRainCol.R, dimRainCol.G, dimRainCol.B, 0.24f * opacity));
                     }
                 }
-                else if (prog > 0.84f)
+                else if (effectiveMode == RainSpeedMode.Medium)
                 {
-                    float ex = (prog - 0.84f) / 0.16f;
-                    foreach (var d in _celDrops)
+                    // Quick 120 ms assembly.
+                    if (chunkAge < 0.14f)
                     {
-                        float y = d.TargetY + driftY + ex * ex * (120f + d.FallSpeed * 0.35f);
-                        float x = d.TargetX + driftX + d.DriftX * ex * 0.9f;
-                        float alpha = (1f - ex) * 0.40f * opacity;
-                        if (alpha > 0.01f)
-                            atlas.DrawChar(ctx.Canvas, d.Glyph, x, y, cw, ch,
-                                new Color4(dimRainCol.R, dimRainCol.G, dimRainCol.B, alpha));
+                        float lt = Math.Clamp(chunkAge / 0.12f, 0f, 1f);
+                        float ease = 1f - MathF.Pow(1f - lt, 3f);
+                        foreach (var d in _celDrops)
+                        {
+                            float x = d.SpawnX + (d.TargetX - d.SpawnX) * ease + driftX;
+                            float y = d.SpawnY + (d.TargetY - d.SpawnY) * ease + driftY;
+                            char g = RainChars[Math.Abs(tick + (int)d.TargetX) % RainChars.Length];
+                            atlas.DrawChar(ctx.Canvas, g, x, y, cw, ch, dimRainCol);
+                        }
+                    }
+                }
+                else
+                {
+                    // Slow mode: full assembly and break-apart dissolve.
+                    if (prog < 0.40f)
+                    {
+                        foreach (var d in _celDrops)
+                        {
+                            float lt = Math.Clamp((prog - d.Delay) / 0.24f, 0f, 1f);
+                            float ease = 1f - MathF.Pow(1f - lt, 3f);
+                            float x = d.SpawnX + (d.TargetX - d.SpawnX) * ease + driftX;
+                            float y = d.SpawnY + (d.TargetY - d.SpawnY) * ease + driftY;
+                            char g = RainChars[Math.Abs(tick + (int)d.TargetX) % RainChars.Length];
+                            atlas.DrawChar(ctx.Canvas, g, x, y, cw, ch, dimRainCol);
+                        }
+                    }
+                    else if (prog > 0.84f)
+                    {
+                        float ex = (prog - 0.84f) / 0.16f;
+                        foreach (var d in _celDrops)
+                        {
+                            float y = d.TargetY + driftY + ex * ex * (120f + d.FallSpeed * 0.35f);
+                            float x = d.TargetX + driftX + d.DriftX * ex * 0.9f;
+                            float alpha = (1f - ex) * 0.40f * opacity;
+                            if (alpha > 0.01f)
+                                atlas.DrawChar(ctx.Canvas, d.Glyph, x, y, cw, ch,
+                                    new Color4(dimRainCol.R, dimRainCol.G, dimRainCol.B, alpha));
+                        }
                     }
                 }
             }
@@ -284,11 +364,24 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle, IDisposable
                 atlas.EndBatch(ctx.Canvas, prevMode);
             }
 
-            // 2) Draw the SOLID 3-tone Cel-Shaded word (works for English, Telugu, Hindi, any DirectWrite script!).
-            if (wordLayout is not null && prog >= 0.22f && prog <= 0.93f)
+            // 2) Draw the SOLID 3-tone Cel-Shaded word/phrase.
+            bool showSolid = effectiveMode switch
             {
-                float snapT = Math.Clamp((prog - 0.22f) / 0.24f, 0f, 1f);
-                float exitFade = prog > 0.82f ? Math.Clamp((0.93f - prog) / 0.11f, 0f, 1f) : 1f;
+                RainSpeedMode.Fast => true,
+                RainSpeedMode.Medium => chunkAge >= 0.05f,
+                _ => prog >= 0.22f && prog <= 0.93f
+            };
+            if (wordLayout is not null && showSolid)
+            {
+                float snapT = effectiveMode switch
+                {
+                    RainSpeedMode.Fast => 1f,
+                    RainSpeedMode.Medium => Math.Clamp((chunkAge - 0.05f) / 0.12f, 0f, 1f),
+                    _ => Math.Clamp((prog - 0.22f) / 0.24f, 0f, 1f)
+                };
+                float exitFade = effectiveMode == RainSpeedMode.Slow && prog > 0.82f
+                    ? Math.Clamp((0.93f - prog) / 0.11f, 0f, 1f)
+                    : 1f;
                 float wordAlpha = opacity * exitFade;
 
                 if (wordAlpha > 0.01f)
@@ -313,11 +406,9 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle, IDisposable
                         using var midBrush = ctx.Canvas.CreateSolidColorBrush(new Color4(mid.Rf, mid.Gf, mid.Bf, wordAlpha));
                         using var shadeBrush = ctx.Canvas.CreateSolidColorBrush(new Color4(shade.Rf, shade.Gf, shade.Bf, wordAlpha));
 
-                        // Chunky 3D solid offset shadow (down and right, hard edge).
                         ctx.Canvas.DrawTextLayout(origin + new Vector2(7f, 7f), wordLayout, shadowBrush, DrawTextOptions.None);
                         ctx.Canvas.DrawTextLayout(origin + new Vector2(5f, 5f), wordLayout, shadowBrush, DrawTextOptions.None);
 
-                        // Thin light rim outside the thick dark outline so word reads clearly on dark wallpapers.
                         const float rimR = 6.2f;
                         ctx.Canvas.DrawTextLayout(origin + new Vector2(-rimR, 0), wordLayout, rimBrush, DrawTextOptions.None);
                         ctx.Canvas.DrawTextLayout(origin + new Vector2(rimR, 0), wordLayout, rimBrush, DrawTextOptions.None);
@@ -328,7 +419,6 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle, IDisposable
                         ctx.Canvas.DrawTextLayout(origin + new Vector2(-rimR * 0.72f, rimR * 0.72f), wordLayout, rimBrush, DrawTextOptions.None);
                         ctx.Canvas.DrawTextLayout(origin + new Vector2(rimR * 0.72f, rimR * 0.72f), wordLayout, rimBrush, DrawTextOptions.None);
 
-                        // Thick dark ink outline around the whole shaped word.
                         const float inkR = 4.2f;
                         ctx.Canvas.DrawTextLayout(origin + new Vector2(-inkR, 0), wordLayout, inkBrush, DrawTextOptions.None);
                         ctx.Canvas.DrawTextLayout(origin + new Vector2(inkR, 0), wordLayout, inkBrush, DrawTextOptions.None);
@@ -339,7 +429,6 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle, IDisposable
                         ctx.Canvas.DrawTextLayout(origin + new Vector2(-inkR * 0.72f, inkR * 0.72f), wordLayout, inkBrush, DrawTextOptions.None);
                         ctx.Canvas.DrawTextLayout(origin + new Vector2(inkR * 0.72f, inkR * 0.72f), wordLayout, inkBrush, DrawTextOptions.None);
 
-                        // 3 flat hard-edged tones (highlight top, base middle, shade bottom) — NO gradients, NO blur!
                         float topBand = drawCy - wordH * 0.14f;
                         float botBand = drawCy + wordH * 0.16f;
 
@@ -354,6 +443,30 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle, IDisposable
                         ctx.Canvas.PushAxisAlignedClip(new Rect(drawCx - boxW * 0.5f, botBand, boxW, Math.Max(1f, origin.Y + boxH - botBand)), AntialiasMode.Aliased);
                         ctx.Canvas.DrawTextLayout(origin, wordLayout, shadeBrush, DrawTextOptions.None);
                         ctx.Canvas.PopAxisAlignedClip();
+
+                        // In Medium/Fast multi-word chunks, light up the active word cleanly in turn!
+                        if (chunkSize > 1 && localHighlightIdx >= 0)
+                        {
+                            var parts = displayPhrase.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                            if (localHighlightIdx < parts.Length)
+                            {
+                                int searchPos = 0;
+                                for (int pi = 0; pi < localHighlightIdx; pi++)
+                                    searchPos = displayPhrase.IndexOf(parts[pi], searchPos, StringComparison.Ordinal) + parts[pi].Length;
+                                int hitStart = displayPhrase.IndexOf(parts[localHighlightIdx], searchPos, StringComparison.Ordinal);
+                                if (hitStart >= 0)
+                                {
+                                    var regs = wordLayout.HitTestTextRange((uint)hitStart, (uint)parts[localHighlightIdx].Length, origin.X, origin.Y);
+                                    using var litBrush = ctx.Canvas.CreateSolidColorBrush(new Color4(1f, 1f, 1f, wordAlpha));
+                                    foreach (var r in regs)
+                                    {
+                                        ctx.Canvas.PushAxisAlignedClip(new Rect(r.Left - 2f, r.Top - 2f, r.Width + 4f, r.Height + 4f), AntialiasMode.Aliased);
+                                        ctx.Canvas.DrawTextLayout(origin, wordLayout, litBrush, DrawTextOptions.None);
+                                        ctx.Canvas.PopAxisAlignedClip();
+                                    }
+                                }
+                            }
+                        }
                     }
                     finally
                     {
@@ -362,7 +475,6 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle, IDisposable
                 }
             }
 
-            // 3) Subtle context full-line caption underneath.
             DrawContextLine(ctx, line.Text, w, h, cx, cy, driftX, driftY, sizeScale, opacity, isCel: true);
         }
         finally
@@ -371,6 +483,19 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle, IDisposable
             if (ownsWordFmt)
                 wordFmt.Dispose();
         }
+    }
+
+    private static RainSpeedMode ComputePhraseSpeedMode(LyricLine line)
+    {
+        if (line.Words is not { Count: >= 2 } words)
+            return RainSpeedMode.Slow;
+
+        double end = line.EndTime ?? (words[^1].Time + 0.6);
+        double dur = Math.Max(0.4, end - words[0].Time);
+        double wps = words.Count / dur;
+        if (wps > 3.5) return RainSpeedMode.Fast;
+        if (wps >= 2.0) return RainSpeedMode.Medium;
+        return RainSpeedMode.Slow;
     }
 
     private void RenderNeonMode(

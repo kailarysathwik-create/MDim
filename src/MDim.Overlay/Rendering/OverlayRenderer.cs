@@ -80,6 +80,7 @@ public sealed class OverlayRenderer : IDisposable
         registry.Register(new AsciiRainLyricStyle());
         registry.Register(new AsciiTypeLyricStyle());
         registry.Register(new BubblesLyricStyle());
+        registry.Register(new DropLyricStyle());
         return registry;
     }
 

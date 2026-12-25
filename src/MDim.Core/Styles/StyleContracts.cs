@@ -48,7 +48,8 @@ public readonly record struct StyleFrameContext(
     bool IsPlaying,
     string CurrentLineText = "",
     int WordIndex = -1,
-    float WordProgress = 0f);
+    float WordProgress = 0f,
+    float[]? SpectrumBands = null);
 
 /// <summary>
 /// Registry for light and lyric style plugins so the renderer never switches on style names.

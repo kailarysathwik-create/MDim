@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using MDim.Core.Audio;
 using MDim.Core.Palette;
 using MDim.Core.Styles;
 using MDim.Overlay.Styles.Light;
@@ -11,31 +12,33 @@ public sealed class OverlayRenderState
     public bool IsActive { get; set; } = true;
     public bool ShowGlow { get; set; } = true;
     public bool ShowLyrics { get; set; } = false;
-    public string LightStyleId { get; set; } = "still";
+    public string LightStyleId { get; set; } = "flow";
     public string LyricStyleId { get; set; } = "big-line";
     public float Thickness { get; set; } = 32f;
     public float Brightness { get; set; } = 0.9f;
     public float Speed { get; set; } = 1.0f;
-    public RgbColor Color0 { get; set; } = new(255, 46, 91);   // MDim crimson
-    public RgbColor Color1 { get; set; } = new(143, 61, 255);  // Violet accent
-    public RgbColor Color2 { get; set; } = new(255, 106, 43);  // Warm ember
+    public RgbColor Color0 { get; set; } = PalettePresets.DefaultTriplet.C0;
+    public RgbColor Color1 { get; set; } = PalettePresets.DefaultTriplet.C1;
+    public RgbColor Color2 { get; set; } = PalettePresets.DefaultTriplet.C2;
 
     public OverlayRenderState Clone() => (OverlayRenderState)MemberwiseClone();
 }
 
 /// <summary>
-/// Hosts the OverlayWindow, DirectCompHost, and plugin-driven frame loop.
+/// Hosts the OverlayWindow, DirectCompHost, GlyphAtlas, and plugin-driven frame loop.
 /// When paused/inactive, draws one transparent frame and sleeps for near-zero CPU.
 /// </summary>
 public sealed class OverlayRenderer : IDisposable
 {
     private readonly OverlayWindow _window;
     private readonly StyleRegistry _registry;
+    private readonly IAudioAnalyzer? _audioAnalyzer;
     private readonly Lock _stateLock = new();
     private readonly ManualResetEventSlim _wakeSignal = new(true);
 
     private OverlayRenderState _state = new();
     private DirectCompHost? _host;
+    private GlyphAtlas? _glyphAtlas;
     private Thread? _renderThread;
     private volatile bool _stopRequested;
     private volatile bool _resizePending;
@@ -46,10 +49,14 @@ public sealed class OverlayRenderer : IDisposable
 
     public StyleRegistry Registry => _registry;
 
-    public OverlayRenderer(OverlayWindow window, StyleRegistry? registry = null)
+    public OverlayRenderer(
+        OverlayWindow window,
+        StyleRegistry? registry = null,
+        IAudioAnalyzer? audioAnalyzer = null)
     {
         _window = window;
         _registry = registry ?? CreateDefaultRegistry();
+        _audioAnalyzer = audioAnalyzer;
 
         _window.BoundsOrDpiChanged += OnBoundsOrDpiChanged;
     }
@@ -57,6 +64,8 @@ public sealed class OverlayRenderer : IDisposable
     public static StyleRegistry CreateDefaultRegistry()
     {
         var registry = new StyleRegistry();
+        registry.Register(new FlowLightStyle());
+        registry.Register(new AsciiEdgeLightStyle());
         registry.Register(new StillLightStyle());
         return registry;
     }
@@ -100,6 +109,7 @@ public sealed class OverlayRenderer : IDisposable
     {
         var mon = _window.CurrentMonitor;
         _host = new DirectCompHost(_window.Handle, mon.Width, mon.Height, mon.DpiScale);
+        _glyphAtlas = new GlyphAtlas(_host.Context, _host.DWrite, fontSize: 18f);
 
         var sw = Stopwatch.StartNew();
         double lastElapsed = sw.Elapsed.TotalSeconds;
@@ -110,10 +120,18 @@ public sealed class OverlayRenderer : IDisposable
             if (_resizePending)
             {
                 _resizePending = false;
+                float nextDpi = Volatile.Read(ref _pendingDpiScale);
+                bool dpiChanged = Math.Abs(nextDpi - _host.DpiScale) > 0.05f;
                 _host.Resize(
                     Volatile.Read(ref _pendingWidth),
                     Volatile.Read(ref _pendingHeight),
-                    Volatile.Read(ref _pendingDpiScale));
+                    nextDpi);
+
+                if (dpiChanged)
+                {
+                    _glyphAtlas?.Dispose();
+                    _glyphAtlas = new GlyphAtlas(_host.Context, _host.DWrite, fontSize: 18f);
+                }
                 wasClearedForIdle = false;
             }
 
@@ -145,6 +163,10 @@ public sealed class OverlayRenderer : IDisposable
             float dt = (float)Math.Clamp(now - lastElapsed, 0.0, 0.1);
             lastElapsed = now;
 
+            var audio = _audioAnalyzer is not null
+                ? _audioAnalyzer.ReadFrame(now)
+                : AudioFrame.Silent;
+
             float logicalW = _host.Width / _host.DpiScale;
             float logicalH = _host.Height / _host.DpiScale;
 
@@ -160,14 +182,15 @@ public sealed class OverlayRenderer : IDisposable
                 Thickness: snap.Thickness,
                 Brightness: snap.Brightness,
                 Speed: snap.Speed,
-                BassLevel: 0f,
-                BeatTriggered: false,
+                BassLevel: audio.BassLevel,
+                BeatTriggered: audio.BeatTriggered,
                 ShowGlow: snap.ShowGlow,
                 ShowLyrics: snap.ShowLyrics,
-                IsPlaying: snap.IsActive);
+                IsPlaying: snap.IsActive,
+                SpectrumBands: audio.Bands);
 
             _host.BeginDraw();
-            var ctx = new D2DRenderContext(_host.Context, _host.DWrite, frame);
+            var ctx = new D2DRenderContext(_host.Context, _host.DWrite, _glyphAtlas, frame);
 
             var activeLight = snap.ShowGlow ? _registry.GetLight(snap.LightStyleId) as ID2DLightStyle : null;
             var activeLyric = snap.ShowLyrics ? _registry.GetLyric(snap.LyricStyleId) as ID2DLyricStyle : null;
@@ -185,6 +208,8 @@ public sealed class OverlayRenderer : IDisposable
             }
         }
 
+        _glyphAtlas?.Dispose();
+        _glyphAtlas = null;
         _host.Dispose();
         _host = null;
     }

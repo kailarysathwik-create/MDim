@@ -276,6 +276,7 @@ public sealed class AppController : IDisposable
             s.LyricVerticalPosition = Settings.LyricVerticalPosition;
             s.LyricSizeScale = Settings.LyricSizeScale;
             s.MotionIntensity = Settings.MotionIntensity;
+            s.VisualTheme = Settings.VisualTheme;
             s.Color0 = c0;
             s.Color1 = c1;
             s.Color2 = c2;

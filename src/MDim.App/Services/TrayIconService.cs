@@ -37,6 +37,7 @@ public sealed class TrayIconService : IDisposable
     private const int CMD_TOGGLE_DESKTOP = 4;
     private const int CMD_TOGGLE_FOCUS_DIM = 7;
     private const int CMD_TOGGLE_FISHEYE = 10;
+    private const int CMD_TOGGLE_THEME = 11;
     private const int CMD_NIGHT_MODE = 8;
     private const int CMD_TOGGLE_PREVIEW = 5;
     private const int CMD_TOGGLE_STARTUP = 6;
@@ -169,6 +170,7 @@ public sealed class TrayIconService : IDisposable
             AppendMenuW(menu, MF_STRING | (s.LyricsOnDesktopOnly ? MF_CHECKED : 0), CMD_TOGGLE_DESKTOP, "Lyrics on Desktop Only");
             AppendMenuW(menu, MF_STRING | (s.FocusDimEnabled ? MF_CHECKED : 0), CMD_TOGGLE_FOCUS_DIM, "Focus Dim (Alt+D+F)");
             AppendMenuW(menu, MF_STRING | (s.FisheyeEnabled ? MF_CHECKED : 0), CMD_TOGGLE_FISHEYE, "Fisheye Shader (Alt+D+E)");
+            AppendMenuW(menu, MF_STRING | (s.VisualTheme == VisualTheme.Cel ? MF_CHECKED : 0), CMD_TOGGLE_THEME, "Cel-Shaded Mode (vs Neon)");
             AppendMenuW(menu, MF_STRING | (_controller.IsPreviewMode ? MF_CHECKED : 0), CMD_TOGGLE_PREVIEW, "Preview Demo Track");
             AppendMenuW(menu, MF_STRING | (_controller.IsNightMode ? MF_CHECKED : 0), CMD_NIGHT_MODE, "Night Mode (Alt+D+M)");
             AppendMenuW(menu, MF_SEPARATOR, 0, null);
@@ -240,6 +242,9 @@ public sealed class TrayIconService : IDisposable
                 break;
             case CMD_TOGGLE_FISHEYE:
                 _controller.UpdateSettings(s => s.FisheyeEnabled = !s.FisheyeEnabled);
+                break;
+            case CMD_TOGGLE_THEME:
+                _controller.UpdateSettings(s => s.VisualTheme = s.VisualTheme == VisualTheme.Cel ? VisualTheme.Neon : VisualTheme.Cel);
                 break;
             case CMD_NIGHT_MODE:
                 _controller.RequestToggleNightMode();

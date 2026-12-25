@@ -595,10 +595,15 @@
                             <Slider Grid.Row="5" Grid.Column="1" Minimum="0" Maximum="1.0" Value="{Binding ObjectIntensity}" VerticalAlignment="Center" />
                             <TextBlock Grid.Row="5" Grid.Column="2" Text="{Binding ObjectIntensity, StringFormat={}{0:P0}}" HorizontalAlignment="Right" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{StaticResource Muted}" />
 
-                            <TextBlock Grid.Row="6" Text="Motion &amp; Drift" VerticalAlignment="Center" Foreground="{StaticResource LabelBrush}" />
+                            <TextBlock Grid.Row="6" Text="Motion &amp; Theme" VerticalAlignment="Center" Foreground="{StaticResource LabelBrush}" />
                             <Grid Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="2" VerticalAlignment="Center">
-                                <ComboBox Width="190" HorizontalAlignment="Left"
-                                          ItemsSource="{Binding MotionOptions}" SelectedItem="{Binding MotionIntensity}" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                                    <ComboBox Width="136" Margin="0,0,10,0"
+                                              ItemsSource="{Binding MotionOptions}" SelectedItem="{Binding MotionIntensity}" />
+                                    <ComboBox Width="120"
+                                              ItemsSource="{Binding ThemeOptions}" SelectedItem="{Binding VisualTheme}"
+                                              ToolTip="Switch ASCII Rain and lyric objects between hard-edged 3-tone Cel-shaded and glowing Neon." />
+                                </StackPanel>
                                 <Button Content="Edit objects.json" HorizontalAlignment="Right"
                                         Padding="14,7" FontSize="12" Command="{Binding OpenObjectsJsonCommand}" />
                             </Grid>
@@ -703,7 +708,7 @@
             <Grid>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Border Background="#2D1D34" CornerRadius="8" Padding="8,2" Margin="0,0,10,0">
-                        <TextBlock Text="v1.4.0" FontSize="11" FontWeight="Bold" Foreground="#F39BB5" />
+                        <TextBlock Text="v1.5.0" FontSize="11" FontWeight="Bold" Foreground="#F39BB5" />
                     </Border>
                     <TextBlock Text="Changes apply live · Closing keeps MDim in your system tray"
                                FontSize="12" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />

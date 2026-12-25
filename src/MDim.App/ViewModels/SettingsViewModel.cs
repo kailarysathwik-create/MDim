@@ -19,6 +19,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     public IReadOnlyList<ILyricStyle> LyricStyles => _controller.LyricStyles;
     public ObservableCollection<MonitorDescriptor> Monitors { get; } = [];
     public IReadOnlyList<MotionIntensity> MotionOptions { get; } = [MotionIntensity.Off, MotionIntensity.Calm, MotionIntensity.Lively];
+    public IReadOnlyList<VisualTheme> ThemeOptions { get; } = [VisualTheme.Cel, VisualTheme.Neon];
     public IReadOnlyList<string> PresetNames { get; } = PalettePresets.All.Keys.Where(k => !k.StartsWith("From ", StringComparison.OrdinalIgnoreCase)).ToList();
 
     [ObservableProperty] private bool _showGlow;
@@ -44,6 +45,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private float _lyricVerticalPosition;
     [ObservableProperty] private float _lyricSizeScale;
     [ObservableProperty] private MotionIntensity _motionIntensity;
+    [ObservableProperty] private VisualTheme _visualTheme;
     [ObservableProperty] private bool _previewMode;
     [ObservableProperty] private bool _startWithWindows;
 
@@ -101,6 +103,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             LyricVerticalPosition = s.LyricVerticalPosition;
             LyricSizeScale = s.LyricSizeScale;
             MotionIntensity = s.MotionIntensity;
+            VisualTheme = s.VisualTheme;
             PreviewMode = _controller.IsPreviewMode;
             StartWithWindows = s.StartWithWindows;
         }
@@ -144,6 +147,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     partial void OnLyricVerticalPositionChanged(float value) { if (!_syncing) _controller.UpdateSettings(s => s.LyricVerticalPosition = value); }
     partial void OnLyricSizeScaleChanged(float value) { if (!_syncing) _controller.UpdateSettings(s => s.LyricSizeScale = value); }
     partial void OnMotionIntensityChanged(MotionIntensity value) { if (!_syncing) _controller.UpdateSettings(s => s.MotionIntensity = value); }
+    partial void OnVisualThemeChanged(VisualTheme value) { if (!_syncing) _controller.UpdateSettings(s => s.VisualTheme = value); }
     partial void OnPreviewModeChanged(bool value) { if (!_syncing) _controller.SetPreviewMode(value); }
 
     partial void OnStartWithWindowsChanged(bool value)

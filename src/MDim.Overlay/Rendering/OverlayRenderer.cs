@@ -21,7 +21,10 @@ public sealed class OverlayRenderState
     public bool LyricsOnDesktopOnly { get; set; } = true;
     public bool FocusDimEnabled { get; set; } = true;
     public float FocusDimIntensity { get; set; } = 0.40f;
+    public bool FisheyeEnabled { get; set; } = true;
+    public float FisheyeIntensity { get; set; } = 0.45f;
     public bool NightModeActive { get; set; } = false;
+    public int TrackGeneration { get; set; }
     public bool ShowObjects { get; set; } = true;
     public float ObjectIntensity { get; set; } = 0.7f;
     public float LyricVerticalPosition { get; set; } = -0.16f;
@@ -72,6 +75,7 @@ public sealed class OverlayRenderer : IDisposable
     private bool _isDesktopVisible = true;
     private float _lyricVisibility = 1f;
     private float _focusDimAlpha;
+    private int _lastTrackGeneration = -1;
     private Thread? _renderThread;
     private volatile bool _stopRequested;
     private volatile bool _resizePending;
@@ -261,6 +265,13 @@ public sealed class OverlayRenderer : IDisposable
                 _annotatedLyrics = _objectMatcher.Annotate(snap.Lyrics);
             }
 
+            // Reset song clock immediately on track change so old track position never leaks in.
+            if (snap.TrackGeneration != _lastTrackGeneration)
+            {
+                _lastTrackGeneration = snap.TrackGeneration;
+                _songClock.Reset();
+            }
+
             double rawSongPos = (snap.SongPositionProvider?.Invoke() ?? 0.0) + snap.TimingOffsetSeconds;
             double songPos = _songClock.Sample(rawSongPos, snap.IsActive);
             var lines = _annotatedLyrics.Lines;
@@ -333,7 +344,8 @@ public sealed class OverlayRenderer : IDisposable
                 LyricSizeScale: snap.LyricSizeScale,
                 MotionIntensity: snap.MotionIntensity,
                 SongTempoFactor: TextMotionHelper.EstimateTempoFactor(currentLine),
-                LyricOpacity: _lyricVisibility);
+                LyricOpacity: _lyricVisibility,
+                FisheyeIntensity: snap.FisheyeEnabled ? Math.Clamp(snap.FisheyeIntensity, 0f, 1f) : 0f);
 
             var frameSw = Stopwatch.StartNew();
             _host.BeginDraw();

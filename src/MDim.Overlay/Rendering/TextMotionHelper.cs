@@ -94,6 +94,37 @@ public static class TextMotionHelper
     }
 
     /// <summary>
+    /// Subtle wide-angle fisheye lens projection centered on (cx, cy).
+    /// Center characters/words bulge gently forward; outer ones curve slightly inward.
+    /// Zero offscreen allocation — runs natively inside each style's draw loop.
+    /// </summary>
+    public static (float X, float Y, float Scale, float TiltRad) ApplyFisheye(
+        float x,
+        float y,
+        float cx,
+        float cy,
+        float maxR,
+        float strength)
+    {
+        float s = Math.Clamp(strength, 0f, 1.0f);
+        if (s <= 0.005f || maxR < 1f)
+            return (x, y, 1f, 0f);
+
+        float rx = x - cx;
+        float ry = y - cy;
+        float nx = rx / maxR;
+        float ny = ry / maxR;
+        float r2 = Math.Clamp(nx * nx + ny * ny, 0f, 1.5f);
+
+        // Barrel/fisheye radial mapping: slight expansion near center, gentle pinch toward edges.
+        float warp = 1f + s * (0.20f - 0.19f * r2);
+        float scale = 1f + s * (0.26f * Math.Max(0f, 1f - r2 * 0.9f) - 0.12f * r2);
+        float curveY = -MathF.Sign(ny) * (nx * nx) * s * 14f * Math.Clamp(Math.Abs(ny) + 0.35f, 0f, 1f);
+        float tilt = nx * ny * s * 0.10f;
+        return (cx + rx * warp, cy + ry * warp + curveY, Math.Clamp(scale, 0.72f, 1.38f), tilt);
+    }
+
+    /// <summary>
     /// Gentle continuous Lissajous drift driven purely by song time so pause/seek stay exact.
     /// Keeps lyrics feeling weightless and alive without sacrificing readability.
     /// </summary>

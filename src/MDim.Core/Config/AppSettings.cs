@@ -12,6 +12,9 @@ public sealed class AppSettings
     public bool LyricsOnDesktopOnly { get; set; } = true;
     public bool FocusDimEnabled { get; set; } = true;
     public float FocusDimIntensity { get; set; } = 0.40f;
+    public bool FisheyeEnabled { get; set; } = true;
+    public float FisheyeIntensity { get; set; } = 0.45f;
+    public int SyncOffsetMs { get; set; } = -250;
     public bool ShowObjects { get; set; } = true;
     public float ObjectIntensity { get; set; } = 0.7f;
 

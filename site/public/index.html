@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MDim — Musical Dimension</title>
+  <meta name="description" content="Native Windows 10/11 screen-edge music lighting and synced word-by-word lyrics overlay. Zero Electron. 60 fps DirectComposition + HLSL." />
+  <link rel="icon" type="image/png" href="/MDim-logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Sora:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Toast notification for GitHub OAuth star result -->
+  <div id="star-toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- Minimal Clay-Glass Top Nav -->
+  <header class="topbar">
+    <a class="brand" href="#top" aria-label="MDim Home">
+      <img src="/MDim-logo.png" alt="MDim logo" />
+      <span>MDim</span>
+      <span class="ver-pill">v1.6.0</span>
+    </a>
+
+    <nav class="chapter-dots" aria-label="Story chapters">
+      <a href="#top" data-dot="0" title="01 Silence"></a>
+      <a href="#story" data-dot="1" title="02 Edge Glow"></a>
+      <a href="#story" data-dot="2" title="03 ASCII Rain & Cel"></a>
+      <a href="#story" data-dot="3" title="04 15 Objects"></a>
+      <a href="#story" data-dot="4" title="05 Fisheye & Night"></a>
+      <a href="#details" data-dot="5" title="06 Dev & Repo"></a>
+    </nav>
+
+    <div class="nav-actions">
+      <a id="nav-star-btn" class="clay-btn star-btn" href="https://github.com/kailarysathwik-create/MDim" target="_blank" rel="noopener">
+        <span class="star-icon" aria-hidden="true">★</span>
+        <span>Star</span>
+        <span id="nav-star-count" class="count-pill">—</span>
+      </a>
+      <a class="clay-btn primary-btn" href="https://github.com/kailarysathwik-create/MDim/releases" target="_blank" rel="noopener">Download</a>
+    </div>
+  </header>
+
+  <!-- HERO INTRO -->
+  <section id="top" class="hero">
+    <div class="hero-banner-wrap">
+      <img class="hero-banner" src="/MDim-banner.png" alt="" />
+      <div class="hero-scrim"></div>
+    </div>
+    <div class="orb orb-a"></div>
+    <div class="orb orb-b"></div>
+
+    <div class="hero-inner">
+      <div class="hero-logo-card">
+        <img src="/MDim-logo.png" alt="MDim icon" />
+      </div>
+      <div class="eyebrow">Native Windows 10 / 11 · C# · Direct2D · HLSL</div>
+      <h1>Musical<br /><span class="grad-text">Dimension</span></h1>
+      <p class="lead">
+        Screen-edge music lighting and word-by-word synced lyrics in one silky,
+        click-through overlay. Zero Electron. Zero WebView. Near-zero idle CPU.
+      </p>
+      <div class="hero-ctas">
+        <a class="clay-btn primary-btn lg" href="https://github.com/kailarysathwik-create/MDim/releases" target="_blank" rel="noopener">
+          Get MDim v1.6.0 Setup
+        </a>
+        <a class="clay-btn lg" href="#story">Scroll the Story ↓</a>
+      </div>
+      <div class="scroll-hint" aria-hidden="true">
+        <span class="scroll-line"></span>
+        <span>SCROLL TO SCRUB</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- STORY-DRIVEN SCROLL-SCRUBBING STAGE -->
+  <section id="story" class="story-track">
+    <div class="story-sticky">
+      <div class="story-ambient" id="story-ambient"></div>
+
+      <!-- Chapter HUD -->
+      <div class="chapter-hud">
+        <div class="chapter-chip">
+          <span id="hud-num">01</span>
+          <span class="sep">/</span>
+          <span id="hud-title">Silence</span>
+        </div>
+        <div class="progress-rail">
+          <div id="hud-progress" class="progress-fill"></div>
+        </div>
+        <div id="hud-caption" class="hud-caption">A quiet desktop waiting for a song.</div>
+      </div>
+
+      <!-- Virtual Desktop Monitor scrubbed directly by scroll -->
+      <div id="stage-monitor" class="stage-monitor">
+        <div id="stage-glow" class="stage-glow"></div>
+        <div id="stage-dim" class="stage-dim"></div>
+        <div id="stage-night" class="stage-night"></div>
+        <div id="stage-lens" class="stage-lens">
+          <span class="lens-ring r1"></span>
+          <span class="lens-ring r2"></span>
+        </div>
+
+        <div class="stage-inner">
+          <!-- Scene 02: Reactive bass waveform -->
+          <div id="wave-layer" class="wave-layer" aria-hidden="true"></div>
+
+          <!-- Scene 03: ASCII Rain rushing into solid 3-tone Cel word -->
+          <div id="cel-layer" class="cel-layer">
+            <div id="ascii-scatter" class="ascii-scatter" aria-hidden="true"></div>
+            <div id="cel-word-wrap" class="cel-word-wrap">
+              <div class="cel-word" data-text="DIMENSION">DIMENSION</div>
+              <div class="cel-sub">felt right on the beat · English · తెలుగు · हिन्दी</div>
+            </div>
+          </div>
+
+          <!-- Scene 04: Featured Cel Object emerging beside the lyric -->
+          <div id="obj-stage-layer" class="obj-stage-layer">
+            <div id="obj-slot-left" class="obj-slot left"></div>
+            <div id="obj-slot-right" class="obj-slot right"></div>
+          </div>
+
+          <!-- Scene 05: Night Mode dim drifting clock + Esc bar -->
+          <div id="night-layer" class="night-layer">
+            <div class="night-clock" id="night-clock">23:42</div>
+            <div class="night-track">Spotify · Midnight Drive</div>
+            <div class="night-esc">
+              <span>Hold Esc 2s or Alt+D+M to exit &amp; lock Windows</span>
+              <div class="esc-rail"><div id="esc-fill" class="esc-fill"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Subtle fake desktop taskbar -->
+        <div class="stage-taskbar">
+          <span class="tb-dot"></span><span class="tb-dot"></span><span class="tb-dot"></span>
+          <span class="tb-pill"></span>
+        </div>
+      </div>
+
+      <!-- Bottom narrative card swapping cleanly with each chapter -->
+      <div class="story-copy-card clay-card">
+        <h2 id="copy-heading">It begins in silence.</h2>
+        <p id="copy-body">When music is paused, MDim draws nothing and sleeps at 0.00%–0.16% CPU. Press play in Spotify or Apple Music and your screen comes alive.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ALL 15 CEL-SHADED LYRIC OBJECTS GALLERY -->
+  <section id="objects" class="section">
+    <div class="section-head">
+      <div class="eyebrow">100% Offline · Editable objects.json · Zero APIs</div>
+      <h2>15 Original Cel-Shaded Objects</h2>
+      <p>
+        Words, synonyms, and phrases match once when a track loads. Longest phrase wins
+        (<em>"broken heart"</em> beats <em>"heart"</em>), idioms are excluded (<em>"fall in love"</em>),
+        and negations are skipped (<em>"no rain"</em>).
+      </p>
+      <div class="palette-bar" aria-label="Album palette switcher">
+        <span>Try album palette:</span>
+        <button class="swatch active" style="background:linear-gradient(135deg,#ff2e5b,#8f3dff)" data-pal="#ff2e5b,#8f3dff,#ff8c42" title="Crimson Night"></button>
+        <button class="swatch" style="background:linear-gradient(135deg,#2dd4ff,#3b82f6)" data-pal="#2dd4ff,#3b82f6,#a78bfa" title="Ocean Pulse"></button>
+        <button class="swatch" style="background:linear-gradient(135deg,#ffb703,#fb5607)" data-pal="#ffb703,#fb5607,#ff006e" title="Sunset Amber"></button>
+        <button class="swatch" style="background:linear-gradient(135deg,#8dff6a,#00d4ff)" data-pal="#8dff6a,#00d4ff,#ff2fb3" title="Cyber Lime"></button>
+        <button class="swatch" style="background:linear-gradient(135deg,#c084fc,#ec4899)" data-pal="#c084fc,#ec4899,#fde047" title="Royal Violet"></button>
+      </div>
+    </div>
+
+    <div id="objects-grid" class="objects-grid"></div>
+  </section>
+
+  <!-- MEASURED BENCHMARKS & HOTKEYS -->
+  <section class="section split-section">
+    <div class="clay-card">
+      <div class="eyebrow">Measured @ 1920×1080</div>
+      <h3>Built Native. Runs Effortlessly.</h3>
+      <div class="stat-grid">
+        <div class="stat"><div class="stat-val">60.8<span>fps</span></div><div class="stat-lbl">Cel ASCII Rain + Fisheye</div></div>
+        <div class="stat"><div class="stat-val">0.00<span>%</span></div><div class="stat-lbl">CPU when paused</div></div>
+        <div class="stat"><div class="stat-val">12.7<span>ms</span></div><div class="stat-lbl">Max word-sync drift</div></div>
+        <div class="stat"><div class="stat-val">126<span>MB</span></div><div class="stat-lbl">Working RAM</div></div>
+      </div>
+    </div>
+
+    <div class="clay-card">
+      <div class="eyebrow">WH_KEYBOARD_LL Chord Hook</div>
+      <h3>Global Hotkeys</h3>
+      <div class="hotkey-list">
+        <div><kbd>Alt</kbd>+<kbd>D</kbd>+<kbd>M</kbd><span>Night Mode on / exit &amp; lock</span></div>
+        <div><kbd>Alt</kbd>+<kbd>D</kbd>+<kbd>E</kbd><span>Toggle Fisheye HLSL shader</span></div>
+        <div><kbd>Alt</kbd>+<kbd>D</kbd>+<kbd>F</kbd><span>Toggle Focus Dim</span></div>
+        <div><kbd>Alt</kbd>+<kbd>D</kbd>+<kbd>L</kbd><span>Toggle Lyrics overlay</span></div>
+        <div><kbd>Alt</kbd>+<kbd>D</kbd>+<kbd>G</kbd><span>Toggle Edge Glow</span></div>
+        <div><kbd>Alt</kbd>+<kbd>D</kbd>+<kbd>←</kbd>/<kbd>→</kbd><span>Sync timing ±100 ms</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ABOUT THE DEV, LIVE GITHUB STARS & REPO -->
+  <section id="details" class="section dev-section">
+    <div class="clay-card dev-card">
+      <div class="dev-badge">
+        <img src="/MDim-logo.png" alt="sathwik / MDim" />
+      </div>
+      <div class="dev-copy">
+        <div class="eyebrow">About the Developer</div>
+        <h2>Crafted by Sathwik</h2>
+        <p>
+          I built <strong>MDim (Musical Dimension)</strong> because desktop music lighting and
+          synced lyrics shouldn't need a heavy browser wrapper or a cloud subscription.
+          Everything runs natively on Windows 10/11 with DirectComposition, Direct2D, DirectWrite,
+          WASAPI loopback audio analysis (never recorded), and a custom HLSL fisheye shader —
+          with full support for English, Telugu, and Hindi.
+        </p>
+        <div class="tech-pills">
+          <span>C# / .NET 10</span>
+          <span>WPF Claymorphism</span>
+          <span>DirectComposition</span>
+          <span>Direct2D + HLSL</span>
+          <span>NAudio WASAPI</span>
+          <span>MIT License</span>
+        </div>
+        <div class="dev-actions">
+          <a class="clay-btn" href="https://github.com/kailarysathwik-create" target="_blank" rel="noopener">@kailarysathwik-create</a>
+          <a class="clay-btn" href="https://github.com/kailarysathwik-create/MDim" target="_blank" rel="noopener">View Source on GitHub →</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Real GitHub Star Card -->
+    <div class="clay-card star-card">
+      <div class="eyebrow">Real GitHub Stars</div>
+      <div class="big-star-row">
+        <span class="big-star">★</span>
+        <span id="card-star-count" class="big-star-num">0</span>
+      </div>
+      <p id="star-status-copy" class="star-copy">
+        Every star goes straight to <code>kailarysathwik-create/MDim</code> on GitHub — no fake counters.
+      </p>
+      <div class="star-actions">
+        <a id="oauth-star-btn" class="clay-btn primary-btn" href="/api/auth/github">
+          Sign in with GitHub &amp; Star
+        </a>
+        <a class="clay-btn" href="https://github.com/kailarysathwik-create/MDim" target="_blank" rel="noopener">
+          Open Repo
+        </a>
+      </div>
+      <div class="star-meta">
+        Forks: <strong id="card-fork-count">0</strong> · MIT Open Source
+      </div>
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer class="footer">
+    <div class="footer-brand">
+      <img src="/MDim-logo.png" alt="MDim" />
+      <span>MDim — Musical Dimension</span>
+    </div>
+    <div class="footer-links">
+      <a href="https://github.com/kailarysathwik-create/MDim" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/kailarysathwik-create/MDim/releases" target="_blank" rel="noopener">Releases</a>
+      <a href="https://github.com/kailarysathwik-create/MDim/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+    </div>
+  </footer>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>

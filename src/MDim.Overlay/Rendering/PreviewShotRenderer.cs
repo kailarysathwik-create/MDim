@@ -157,16 +157,18 @@ public static class PreviewShotRenderer
         ], LyricsKind.Words);
 
         var flow = new FlowLightStyle();
-        var signature = new SignatureHandwritingStyle();
         var big = new BigLineLyricStyle();
+        var asciiRain = new AsciiRainLyricStyle();
+        var bubbles = new BubblesLyricStyle();
+        var drop = new DropLyricStyle();
 
         var shots = new (string File, string Label, LyricDocument Doc, double SongTime, ID2DLyricStyle Style, float Bass, RgbColor P0, RgbColor P1, RgbColor P2)[]
         {
-            ("01_en_slow_writing.png", "EN Sacramento — Signature handwriting mid-stroke", enProto, 3.65, signature, 0.55f, new(53,242,255), new(255,47,179), new(123,77,255)),
-            ("02_en_fast_mid.png", "EN Sacramento — 'write me into the song' signature pen", enSong, 2.15, signature, 0.80f, new(141,255,106), new(47,139,255), new(53,242,255)),
-            ("03_te_slow_clusters.png", "TE Mandali — Signature handwriting mid-stroke", teProto, 3.85, signature, 0.45f, new(255,210,63), new(123,77,255), new(255,47,179)),
-            ("04_te_fast_complete.png", "TE Mandali — Signature handwriting complete", teProto, 4.45, signature, 0.72f, new(255,210,63), new(123,77,255), new(255,47,179)),
-            ("05_bigline_sora.png", "Big Line (Sora, balanced 2-line, work-area center)", enProto, 2.50, big, 0.65f, new(255,46,91), new(138,66,255), new(0,212,255))
+            ("01_bigline_en.png", "Big Line (EN Sora)", enProto, 3.65, big, 0.55f, new(53,242,255), new(255,47,179), new(123,77,255)),
+            ("02_ascii_rain_en.png", "ASCII Rain (EN)", enSong, 2.15, asciiRain, 0.80f, new(141,255,106), new(47,139,255), new(53,242,255)),
+            ("03_bigline_te.png", "Big Line (TE Ramabhadra)", teProto, 3.85, big, 0.45f, new(255,210,63), new(123,77,255), new(255,47,179)),
+            ("04_bubbles_te.png", "Bubbles (TE)", teProto, 4.45, bubbles, 0.72f, new(255,210,63), new(123,77,255), new(255,47,179)),
+            ("05_drop_en.png", "Drop (EN Sora)", enProto, 2.50, drop, 0.65f, new(255,46,91), new(138,66,255), new(0,212,255))
         };
 
         var results = new List<(string, string)>();
@@ -174,9 +176,7 @@ public static class PreviewShotRenderer
 
         foreach (var shot in shots)
         {
-            var styleToUse = shot.Style is SignatureHandwritingStyle
-                ? new SignatureHandwritingStyle { AllowSyncTrace = true }
-                : shot.Style;
+            var styleToUse = shot.Style;
             try
             {
                 int lineIdx = LyricsTimeline.LineAt(shot.Doc.Lines, shot.SongTime);
@@ -243,7 +243,7 @@ public static class PreviewShotRenderer
                     disp.Dispose();
             }
         }
-        signature.Dispose();
+        asciiRain.Dispose();
 
         d2dContext.Target = null;
         d3dContext.Dispose();

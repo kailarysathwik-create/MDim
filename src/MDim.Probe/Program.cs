@@ -101,7 +101,7 @@ static void RunBench(string[] args)
 {
     MonitorHelper.EnablePerMonitorV2Dpi();
     string lightId = GetStringArg(args, "--style", "flow");
-    string lyricId = GetStringArg(args, "--lyric-style", "handwriting");
+    string lyricId = GetStringArg(args, "--lyric-style", "big-line");
     double seconds = GetFloatArg(args, "--seconds", 7f);
 
     var monitor = MonitorHelper.ResolveMonitor(0);

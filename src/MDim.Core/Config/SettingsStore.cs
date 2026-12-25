@@ -52,6 +52,11 @@ public sealed class SettingsStore
                         loaded.ConfigVersion = AppSettings.CurrentConfigVersion;
                         Save(loaded);
                     }
+                    if (string.Equals(loaded.LyricStyleId, "handwriting", StringComparison.OrdinalIgnoreCase))
+                    {
+                        loaded.LyricStyleId = "big-line";
+                        Save(loaded);
+                    }
                     return loaded;
                 }
             }

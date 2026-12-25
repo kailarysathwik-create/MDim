@@ -94,4 +94,25 @@ public sealed class ConfigStoreTests
             if (File.Exists(tempPath)) File.Delete(tempPath);
         }
     }
+
+    [Fact]
+    public void SettingsStore_MigratesRemovedHandwritingStyleToBigLine()
+    {
+        string tempPath = Path.Combine(Path.GetTempPath(), $"mdim-hw-{Guid.NewGuid():N}.json");
+        try
+        {
+            File.WriteAllText(tempPath, """
+                {
+                  "configVersion": 2,
+                  "lyricStyleId": "handwriting"
+                }
+                """);
+            var loaded = new SettingsStore(tempPath).Load();
+            Assert.Equal("big-line", loaded.LyricStyleId);
+        }
+        finally
+        {
+            if (File.Exists(tempPath)) File.Delete(tempPath);
+        }
+    }
 }

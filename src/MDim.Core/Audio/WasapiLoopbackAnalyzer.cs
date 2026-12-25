@@ -28,6 +28,8 @@ public sealed class WasapiLoopbackAnalyzer : IAudioAnalyzer
     private int _sampleRate = 48000;
     private float _smoothedMid;
     private float _smoothedHigh;
+    private float _specPeak = 0.04f;
+    private double _lastReconnectAttempt = -10.0;
     private volatile bool _running;
     private bool _disposed;
 
@@ -96,8 +98,20 @@ public sealed class WasapiLoopbackAnalyzer : IAudioAnalyzer
 
     public AudioFrame ReadFrame(double nowSeconds)
     {
-        if (!_running)
+        if (_disposed)
             return AudioFrame.Silent;
+
+        // Auto-reconnect if audio endpoint changed (e.g., Bluetooth headphones connected/disconnected).
+        if (!_running)
+        {
+            if (nowSeconds - _lastReconnectAttempt >= 1.5)
+            {
+                _lastReconnectAttempt = nowSeconds;
+                try { Start(); } catch { }
+            }
+            if (!_running)
+                return AudioFrame.Silent;
+        }
 
         lock (_bufferLock)
         {
@@ -115,16 +129,25 @@ public sealed class WasapiLoopbackAnalyzer : IAudioAnalyzer
 
         var (bass, beat) = _beat.Update(rawBass, nowSeconds);
 
-        float midTarget = Math.Clamp(rawMid * 5.0f, 0f, 1f);
-        float highTarget = Math.Clamp(rawHigh * 9.0f, 0f, 1f);
-        _smoothedMid += (midTarget - _smoothedMid) * (midTarget > _smoothedMid ? 0.45f : 0.12f);
-        _smoothedHigh += (highTarget - _smoothedHigh) * (highTarget > _smoothedHigh ? 0.45f : 0.12f);
-
         _fft.FillLogBands(_sampleRate, _bands);
+        float frameMax = Math.Max(rawBass, Math.Max(rawMid * 1.4f, rawHigh * 2.2f));
+        for (int i = 0; i < _bands.Length; i++)
+            if (_bands[i] > frameMax) frameMax = _bands[i];
+
+        // Self-levelling spectrum gain so normal-volume & loud tracks both pop cleanly 0..1.
+        _specPeak = Math.Max(_specPeak * 0.992f, Math.Max(frameMax, 0.015f));
+        float gain = 1f / _specPeak;
+
+        float midTarget = Math.Clamp(rawMid * 1.8f * gain, 0f, 1f);
+        float highTarget = Math.Clamp(rawHigh * 2.8f * gain, 0f, 1f);
+        _smoothedMid += (midTarget - _smoothedMid) * (midTarget > _smoothedMid ? 0.52f : 0.16f);
+        _smoothedHigh += (highTarget - _smoothedHigh) * (highTarget > _smoothedHigh ? 0.52f : 0.16f);
+
         for (int i = 0; i < _bands.Length; i++)
         {
-            float alpha = _bands[i] > _smoothedBands[i] ? 0.55f : 0.16f;
-            _smoothedBands[i] += (_bands[i] - _smoothedBands[i]) * alpha;
+            float scaled = Math.Clamp(_bands[i] * gain, 0f, 1f);
+            float alpha = scaled > _smoothedBands[i] ? 0.62f : 0.20f;
+            _smoothedBands[i] += (scaled - _smoothedBands[i]) * alpha;
         }
 
         return new AudioFrame(bass, _smoothedMid, _smoothedHigh, rawBass, beat, _smoothedBands);
@@ -152,6 +175,32 @@ public sealed class WasapiLoopbackAnalyzer : IAudioAnalyzer
                     float mono = 0f;
                     for (int ch = 0; ch < channels; ch++)
                         mono += BitConverter.ToSingle(e.Buffer, offset + ch * 4);
+                    PushSample(mono / channels);
+                }
+            }
+            else if (format.BitsPerSample == 24)
+            {
+                int frameBytes = 3 * channels;
+                for (int offset = 0; offset + frameBytes <= e.BytesRecorded; offset += frameBytes)
+                {
+                    float mono = 0f;
+                    for (int ch = 0; ch < channels; ch++)
+                    {
+                        int p = offset + ch * 3;
+                        int val = e.Buffer[p] | (e.Buffer[p + 1] << 8) | ((sbyte)e.Buffer[p + 2] << 16);
+                        mono += val / 8388608f;
+                    }
+                    PushSample(mono / channels);
+                }
+            }
+            else if (format.BitsPerSample == 32)
+            {
+                int frameBytes = 4 * channels;
+                for (int offset = 0; offset + frameBytes <= e.BytesRecorded; offset += frameBytes)
+                {
+                    float mono = 0f;
+                    for (int ch = 0; ch < channels; ch++)
+                        mono += BitConverter.ToInt32(e.Buffer, offset + ch * 4) / 2147483648f;
                     PushSample(mono / channels);
                 }
             }

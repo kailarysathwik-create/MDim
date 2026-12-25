@@ -348,16 +348,16 @@ public sealed class AsciiElementVisualizerRenderer : IDisposable
 
                     if (frame.BeatTriggered)
                     {
-                        float kickForce = (1.6f + _smoothBass * 2.8f) * (0.65f + bandVal * 0.9f);
+                        float kickForce = (2.1f + _smoothBass * 3.4f) * (0.72f + bandVal * 0.9f);
                         st.Vx += (outX * 0.72f + st.DirX * 0.28f) * kickForce;
                         st.Vy += (outY * 0.72f + st.DirY * 0.28f) * kickForce;
                         st.Vz += (outZ * 0.72f + st.DirZ * 0.28f) * kickForce;
                     }
 
-                    // Continuous subtle scatter pressure driven directly by each glyph's frequency band
-                    if (bandVal > 0.24f)
+                    // Continuous scatter pressure driven directly by each glyph's live FFT frequency band
+                    if (bandVal > 0.08f)
                     {
-                        float push = (bandVal - 0.24f) * 3.8f * dt;
+                        float push = (bandVal - 0.08f) * 4.8f * dt;
                         st.Vx += (outX * 0.65f + st.DirX * 0.35f) * push;
                         st.Vy += (outY * 0.65f + st.DirY * 0.35f) * push;
                         st.Vz += (outZ * 0.65f + st.DirZ * 0.35f) * push;

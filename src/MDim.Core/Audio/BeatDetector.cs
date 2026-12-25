@@ -9,8 +9,8 @@ public sealed class BeatDetector
     private readonly double _cooldownSeconds;
     private readonly float _sensitivity;
 
-    private float _floor = 0.02f;
-    private float _peak = 0.14f;
+    private float _floor = 0.002f;
+    private float _peak = 0.04f;
     private float _smoothedBass;
     private float _avgBass;
     private float _prevBass;
@@ -18,7 +18,7 @@ public sealed class BeatDetector
 
     public float SmoothedBass => _smoothedBass;
 
-    public BeatDetector(double cooldownSeconds = 0.22, float sensitivity = 1.38f)
+    public BeatDetector(double cooldownSeconds = 0.21, float sensitivity = 1.24f)
     {
         _cooldownSeconds = cooldownSeconds;
         _sensitivity = sensitivity;
@@ -26,8 +26,8 @@ public sealed class BeatDetector
 
     public void Reset()
     {
-        _floor = 0.02f;
-        _peak = 0.14f;
+        _floor = 0.002f;
+        _peak = 0.04f;
         _smoothedBass = 0f;
         _avgBass = 0f;
         _prevBass = 0f;
@@ -38,26 +38,27 @@ public sealed class BeatDetector
     {
         rawBass = Math.Max(0f, rawBass);
 
-        // Adaptive noise floor / peak tracking (inspired by backlit Meter).
-        _floor = Math.Min(_floor * 0.995f + rawBass * 0.005f, rawBass + 0.005f);
-        _peak = Math.Max(_peak * 0.996f, rawBass);
-        float span = Math.Max(0.06f, _peak - _floor);
+        // Adaptive noise floor / peak tracking (works cleanly at low AND high Windows volumes).
+        _floor = Math.Min(_floor * 0.992f + rawBass * 0.008f, rawBass + 0.001f);
+        _peak = Math.Max(_peak * 0.994f, rawBass);
+        float span = Math.Max(0.015f, _peak - _floor);
 
         float normalized = Math.Clamp((rawBass - _floor) / span, 0f, 1f);
-        float attackRelease = normalized > _smoothedBass ? 0.55f : 0.10f;
+        float attackRelease = normalized > _smoothedBass ? 0.62f : 0.14f;
         _smoothedBass += (normalized - _smoothedBass) * attackRelease;
 
-        // Beat onset: sharp rising edge above moving average and minimum floor, gated by cooldown.
+        // Beat onset: sharp rising edge above moving average, gated by cooldown.
+        // Low minimum guards let quiet/normal-volume tracks (30-60% Windows volume) catch every kick.
         float risingFlux = rawBass - _prevBass;
-        bool energyHigh = rawBass > Math.Max(0.03f, _avgBass * _sensitivity);
-        bool risingEdge = risingFlux > Math.Max(0.012f, _avgBass * 0.22f);
+        bool energyHigh = rawBass > Math.Max(0.0045f, _avgBass * _sensitivity);
+        bool risingEdge = risingFlux > Math.Max(0.0018f, _avgBass * 0.16f);
         bool cooledDown = (nowSeconds - _lastBeatSeconds) >= _cooldownSeconds;
 
         bool beat = energyHigh && risingEdge && cooledDown;
         if (beat)
             _lastBeatSeconds = nowSeconds;
 
-        _avgBass += (rawBass - _avgBass) * 0.08f;
+        _avgBass += (rawBass - _avgBass) * 0.09f;
         _prevBass = rawBass;
 
         return (_smoothedBass, beat);

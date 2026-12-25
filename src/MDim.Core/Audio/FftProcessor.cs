@@ -87,7 +87,8 @@ public sealed class FftProcessor
             }
         }
 
-        float scale = 2f / n;
+        // Compensate for Hann window coherent gain (0.5x) so FFT magnitudes match true signal amplitude.
+        float scale = 4f / n;
         for (int i = 0; i < _magnitudes.Length; i++)
         {
             float re = _re[i];
@@ -121,8 +122,8 @@ public sealed class FftProcessor
             float fHi = fLo * ratio;
             float avg = AverageRange(sampleRate, fLo, fHi);
             // Boost highs gently so visual energy reads evenly across the spectrum.
-            float tilt = 1f + (b / (float)bands.Length) * 2.2f;
-            bands[b] = Math.Clamp(avg * tilt * 3.2f, 0f, 1f);
+            float tilt = 1f + (b / (float)bands.Length) * 2.4f;
+            bands[b] = Math.Clamp(avg * tilt, 0f, 1f);
             fLo = fHi;
         }
     }

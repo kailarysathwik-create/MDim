@@ -180,11 +180,34 @@
         </div>
       </section>
 
-      <!-- Dimension 05: Night Mode -->
-      <section class="night-track" id="night-track" aria-label="Dimension 05: Night Mode">
+      <!-- Dimension 05: Interactive 3D ASCII Music Note Visualizer -->
+      <section class="visualizer-track" id="visualizer-track" aria-label="Dimension 05: 3D ASCII Note Visualizer">
+        <div class="visualizer-inner">
+          <div class="dim-eyebrow viz-reveal">05 · 3D ASCII Visualizer</div>
+          <h2 class="viz-title viz-reveal">Pick your note. <em>Feel every beat.</em></h2>
+          <p class="dim-caption viz-reveal">
+            A live audio-reactive 3D ASCII centerpiece powered by 16 FFT bands, bass pulsing, and beat glitter bursts — place it <strong>Behind Lyrics</strong>, run it <strong>Visualizer Only</strong>, or use it as a <strong>No-Lyrics Fallback</strong>.
+          </p>
+
+          <div class="viz-stage-wrap viz-reveal">
+            <canvas id="visualizer-note-canvas" class="viz-note-canvas" aria-label="Interactive 3D ASCII musical note visualizer"></canvas>
+          </div>
+
+          <div class="viz-selector viz-reveal" role="group" aria-label="Choose 3D ASCII note shape">
+            <button type="button" class="viz-note-btn active" data-note="treble" aria-pressed="true">Treble Clef</button>
+            <button type="button" class="viz-note-btn" data-note="eighth" aria-pressed="false">Eighth Note</button>
+            <button type="button" class="viz-note-btn" data-note="beamed" aria-pressed="false">Beamed Notes</button>
+            <button type="button" class="viz-note-btn" data-note="auto" aria-pressed="false">Auto-Cycle</button>
+          </div>
+          <p class="viz-hint viz-reveal">Move your cursor to sculpt · Click for a glitter burst · Hit Play the demo to sync</p>
+        </div>
+      </section>
+
+      <!-- Dimension 06: Night Mode -->
+      <section class="night-track" id="night-track" aria-label="Dimension 06: Night Mode">
         <div class="dim-sticky">
           <div class="night-drift-wrap" id="night-drift-wrap">
-            <div class="dim-eyebrow night-reveal">05 · Night Mode</div>
+            <div class="dim-eyebrow night-reveal">06 · Night Mode</div>
             <div class="night-clock night-reveal" id="night-clock" aria-live="off">00:00</div>
             <p class="night-line night-reveal" id="night-line">sleep while the light keeps watch</p>
             <p class="night-note night-reveal">In-app: keeps display awake · slowly shifts static pixels · locks cleanly on exit</p>
@@ -192,13 +215,13 @@
         </div>
       </section>
 
-      <!-- Dimension 06: Finish -->
+      <!-- Dimension 07: Finish -->
       <section class="finish-section" id="finish-section" aria-label="Finish and links">
         <div class="finish-inner">
           <div class="finish-logo finish-reveal">
             <img src="/MDim-logo.png" alt="MDim logo" width="76" height="76" />
           </div>
-          <div class="dim-eyebrow finish-reveal">06 · Musical Dimension</div>
+          <div class="dim-eyebrow finish-reveal">07 · Musical Dimension</div>
 
           <div class="finish-title-wrap">
             <h2 class="finish-title" aria-label="Music you can see.">
@@ -215,11 +238,11 @@
             <a
               id="download-win-btn"
               class="primary-cta"
-              href="https://github.com/kailarysathwik-create/MDim/releases/download/v1.9.0/MDim-Setup-1.9.0-win-x64.exe"
+              href="https://github.com/kailarysathwik-create/MDim/releases/download/v1.10.0/MDim-Setup-1.10.0-win-x64.exe"
               target="_blank"
               rel="noopener noreferrer"
             >
-              <span>Download for Windows · v1.9.0</span>
+              <span>Download for Windows · v1.10.0</span>
             </a>
             <a
               class="ghost-cta"
@@ -235,6 +258,7 @@
           </p>
 
           <div class="feature-strip finish-reveal" aria-label="Key capabilities">
+            <span>3D ASCII Visualizer</span>
             <span>Night Mode</span>
             <span>Fisheye Lens</span>
             <span>Cel / Neon Toggle</span>

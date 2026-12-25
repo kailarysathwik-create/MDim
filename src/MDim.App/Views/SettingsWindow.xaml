@@ -517,6 +517,8 @@
                                       ToolTip="When on, lyrics fade out whenever another app covers the center of the desktop." />
                             <CheckBox Content="Focus Dim" IsChecked="{Binding FocusDimEnabled}"
                                       ToolTip="Softly dims behind lyrics while music is playing; lifts on pause or long instrumental breaks." />
+                            <CheckBox Content="Fisheye Shader" IsChecked="{Binding FisheyeEnabled}"
+                                      ToolTip="HLSL lens post-process on lyrics &amp; objects only (edge glow stays sharp). Toggle: Alt+D+E" />
                             <CheckBox Content="Lyric Objects" IsChecked="{Binding ShowObjects}" />
                             <CheckBox Content="Preview Demo Track" IsChecked="{Binding PreviewMode}" FontWeight="SemiBold" />
                             <CheckBox Content="Start with Windows" IsChecked="{Binding StartWithWindows}" />
@@ -565,6 +567,7 @@
                                 <RowDefinition Height="34" />
                                 <RowDefinition Height="34" />
                                 <RowDefinition Height="34" />
+                                <RowDefinition Height="34" />
                                 <RowDefinition Height="44" />
                             </Grid.RowDefinitions>
 
@@ -580,16 +583,20 @@
                             <Slider Grid.Row="2" Grid.Column="1" Minimum="0" Maximum="0.85" Value="{Binding FocusDimIntensity}" VerticalAlignment="Center" />
                             <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding FocusDimIntensity, StringFormat={}{0:P0}}" HorizontalAlignment="Right" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{StaticResource Muted}" />
 
-                            <TextBlock Grid.Row="3" Text="Global Sync Offset" VerticalAlignment="Center" Foreground="{StaticResource LabelBrush}" />
-                            <Slider Grid.Row="3" Grid.Column="1" Minimum="-1500" Maximum="1500" Value="{Binding SyncOffsetMs}" VerticalAlignment="Center" />
-                            <TextBlock Grid.Row="3" Grid.Column="2" Text="{Binding SyncOffsetMs, StringFormat={}{0:+0;-0;0} ms}" HorizontalAlignment="Right" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{StaticResource Muted}" />
+                            <TextBlock Grid.Row="3" Text="Fisheye Strength" VerticalAlignment="Center" Foreground="{StaticResource LabelBrush}" />
+                            <Slider Grid.Row="3" Grid.Column="1" Minimum="0" Maximum="1.0" Value="{Binding FisheyeStrength}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Row="3" Grid.Column="2" Text="{Binding FisheyeStrength, StringFormat={}{0:P0}}" HorizontalAlignment="Right" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{StaticResource Muted}" />
 
-                            <TextBlock Grid.Row="4" Text="Object Intensity" VerticalAlignment="Center" Foreground="{StaticResource LabelBrush}" />
-                            <Slider Grid.Row="4" Grid.Column="1" Minimum="0" Maximum="1.0" Value="{Binding ObjectIntensity}" VerticalAlignment="Center" />
-                            <TextBlock Grid.Row="4" Grid.Column="2" Text="{Binding ObjectIntensity, StringFormat={}{0:P0}}" HorizontalAlignment="Right" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{StaticResource Muted}" />
+                            <TextBlock Grid.Row="4" Text="Global Sync Offset" VerticalAlignment="Center" Foreground="{StaticResource LabelBrush}" />
+                            <Slider Grid.Row="4" Grid.Column="1" Minimum="-1500" Maximum="1500" Value="{Binding SyncOffsetMs}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Row="4" Grid.Column="2" Text="{Binding SyncOffsetMs, StringFormat={}{0:+0;-0;0} ms}" HorizontalAlignment="Right" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{StaticResource Muted}" />
 
-                            <TextBlock Grid.Row="5" Text="Motion &amp; Drift" VerticalAlignment="Center" Foreground="{StaticResource LabelBrush}" />
-                            <Grid Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2" VerticalAlignment="Center">
+                            <TextBlock Grid.Row="5" Text="Object Intensity" VerticalAlignment="Center" Foreground="{StaticResource LabelBrush}" />
+                            <Slider Grid.Row="5" Grid.Column="1" Minimum="0" Maximum="1.0" Value="{Binding ObjectIntensity}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Row="5" Grid.Column="2" Text="{Binding ObjectIntensity, StringFormat={}{0:P0}}" HorizontalAlignment="Right" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{StaticResource Muted}" />
+
+                            <TextBlock Grid.Row="6" Text="Motion &amp; Drift" VerticalAlignment="Center" Foreground="{StaticResource LabelBrush}" />
+                            <Grid Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="2" VerticalAlignment="Center">
                                 <ComboBox Width="190" HorizontalAlignment="Left"
                                           ItemsSource="{Binding MotionOptions}" SelectedItem="{Binding MotionIntensity}" />
                                 <Button Content="Edit objects.json" HorizontalAlignment="Right"
@@ -681,7 +688,7 @@
                             <Button Content="Reset" Command="{Binding OffsetResetCommand}" />
                         </StackPanel>
                         <TextBlock Text="Global hotkeys (hold together):" FontSize="11.5" FontWeight="SemiBold" Foreground="#F39BB5" Margin="0,2,0,4" />
-                        <TextBlock Text="Alt+D+M (Night Mode on / exit &amp; lock)  ·  Alt+D+F (Focus Dim)  ·  Alt+D+L (Lyrics)  ·  Alt+D+G (Edge Glow)  ·  Alt+D+← / → (±100 ms)"
+                        <TextBlock Text="Alt+D+M (Night Mode on / exit &amp; lock)  ·  Alt+D+E (Fisheye)  ·  Alt+D+F (Focus Dim)  ·  Alt+D+L (Lyrics)  ·  Alt+D+G (Edge Glow)  ·  Alt+D+← / → (±100 ms)"
                                    FontSize="11.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
@@ -696,7 +703,7 @@
             <Grid>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Border Background="#2D1D34" CornerRadius="8" Padding="8,2" Margin="0,0,10,0">
-                        <TextBlock Text="v1.3.0" FontSize="11" FontWeight="Bold" Foreground="#F39BB5" />
+                        <TextBlock Text="v1.4.0" FontSize="11" FontWeight="Bold" Foreground="#F39BB5" />
                     </Border>
                     <TextBlock Text="Changes apply live · Closing keeps MDim in your system tray"
                                FontSize="12" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />

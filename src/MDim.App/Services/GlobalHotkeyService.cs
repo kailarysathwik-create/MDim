@@ -10,7 +10,8 @@ public enum HotkeyAction
     ToggleLyrics = 3,    // Alt+D+L
     ToggleGlow = 4,      // Alt+D+G
     OffsetEarlier = 5,   // Alt+D+Left
-    OffsetLater = 6      // Alt+D+Right
+    OffsetLater = 6,     // Alt+D+Right
+    ToggleFisheye = 7    // Alt+D+E
 }
 
 /// <summary>
@@ -29,6 +30,7 @@ public sealed class GlobalHotkeyService : IDisposable
     private const uint VK_LEFT = 0x25;
     private const uint VK_RIGHT = 0x27;
     private const uint VK_D = 0x44;
+    private const uint VK_E = 0x45;
     private const uint VK_F = 0x46;
     private const uint VK_G = 0x47;
     private const uint VK_L = 0x4C;
@@ -45,6 +47,7 @@ public sealed class GlobalHotkeyService : IDisposable
     private const int BIT_G = 1 << 5;
     private const int BIT_LEFT = 1 << 6;
     private const int BIT_RIGHT = 1 << 7;
+    private const int BIT_E = 1 << 8;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct KBDLLHOOKSTRUCT
@@ -150,6 +153,7 @@ public sealed class GlobalHotkeyService : IDisposable
         VK_MENU or VK_LMENU or VK_RMENU => BIT_ALT,
         VK_D => BIT_D,
         VK_M => BIT_M,
+        VK_E => BIT_E,
         VK_F => BIT_F,
         VK_L => BIT_L,
         VK_G => BIT_G,
@@ -161,6 +165,7 @@ public sealed class GlobalHotkeyService : IDisposable
     private static HotkeyAction MapAction(int bit) => bit switch
     {
         BIT_M => HotkeyAction.ToggleNightMode,
+        BIT_E => HotkeyAction.ToggleFisheye,
         BIT_F => HotkeyAction.ToggleFocusDim,
         BIT_L => HotkeyAction.ToggleLyrics,
         BIT_G => HotkeyAction.ToggleGlow,

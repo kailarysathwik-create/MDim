@@ -184,6 +184,9 @@ public sealed class AppController : IDisposable
             case HotkeyAction.ToggleFocusDim:
                 UpdateSettings(s => s.FocusDimEnabled = !s.FocusDimEnabled);
                 break;
+            case HotkeyAction.ToggleFisheye:
+                UpdateSettings(s => s.FisheyeEnabled = !s.FisheyeEnabled);
+                break;
             case HotkeyAction.ToggleLyrics:
                 UpdateSettings(s => s.ShowLyrics = !s.ShowLyrics);
                 break;
@@ -259,6 +262,8 @@ public sealed class AppController : IDisposable
             s.LyricsOnDesktopOnly = Settings.LyricsOnDesktopOnly;
             s.FocusDimEnabled = Settings.FocusDimEnabled;
             s.FocusDimIntensity = Settings.FocusDimIntensity;
+            s.FisheyeEnabled = Settings.FisheyeEnabled;
+            s.FisheyeStrength = Settings.FisheyeStrength;
             s.NightModeActive = _isNightMode;
             s.TrackGeneration = _trackGeneration;
             s.ShowObjects = Settings.ShowObjects;

@@ -7,6 +7,7 @@ Native Windows 10/11 desktop app combining reactive **screen-edge music lighting
 - **Screen-Edge Glow (5 styles):** Flow, Pulse, ASCII Edge, Ripple, and Still — colored automatically from album art or custom hex/preset palettes, driven live by WASAPI loopback bass & beat detection.
 - **Synced Lyrics (6 styles):** Big Line, Fisheye, Bubbles, Drop, ASCII Rain (cel-shaded), and ASCII Type — bundled OFL fonts for English (`Sora`), Telugu (`Ramabhadra`, `Mandali`), Hindi (`Kalam`), and ASCII (`JetBrains Mono`).
 - **Focus Dim:** Soft click-through vignette behind lyrics (default 40%, 600 ms fade) that lifts automatically when paused or during long instrumental gaps.
+- **Fisheye HLSL Post-Process:** Optional GPU pixel shader on the offscreen lyrics + objects layer (barrel distortion with sharp center, radial chromatic aberration ≤ 3 px, edge blur, vignette, bass spring impulse, and outward depth motion for lyric objects). Leaves edge glow and desktop completely untouched (`Alt+D+E`, default strength 35%).
 - **Night Mode:** Full-screen black ambient display across every monitor with dim drifting clock, track info, edge glow, lyrics, and display keep-awake. Hold `Esc` for 2 seconds or press `Alt+D+M` to exit and lock Windows.
 - **Lyric Objects:** Subtle procedural neon or ASCII ambient visuals triggered by keywords in English, Telugu, and Hindi (editable via `objects.json`), plus beat-driven ambient particles.
 - **Desktop-Only Mode:** Optionally fade lyrics out whenever another app covers the desktop center while keeping edge lighting alive.
@@ -18,13 +19,13 @@ Native Windows 10/11 desktop app combining reactive **screen-edge music lighting
 ## Installation
 
 ### Option 1: Setup Installer (recommended)
-Download and run `MDim-Setup-1.3.0-win-x64.exe`.
+Download and run `MDim-Setup-1.4.0-win-x64.exe`.
 - Requires Windows 10 (build 19041+) or Windows 11 (64-bit).
 - No separate .NET runtime needed (fully self-contained).
 - Installs per-user by default (no admin required) with optional desktop shortcut and Start with Windows.
 
 ### Option 2: Portable Zip
-Extract `MDim-1.3.0-win-x64-portable.zip` anywhere and launch `MDim.exe`.
+Extract `MDim-1.4.0-win-x64-portable.zip` anywhere and launch `MDim.exe`.
 
 Closing the Settings window keeps MDim running in your **system tray**. Double-clicking `MDim.exe` or the desktop shortcut while running brings Settings straight back to the front.
 
@@ -33,6 +34,7 @@ Closing the Settings window keeps MDim running in your **system tray**. Double-c
 | Shortcut | Action |
 |---|---|
 | `Alt + D + M` | Enter Night Mode (or exit Night Mode and lock Windows) |
+| `Alt + D + E` | Toggle Fisheye HLSL shader |
 | `Alt + D + F` | Toggle Focus Dim |
 | `Alt + D + L` | Toggle lyrics overlay |
 | `Alt + D + G` | Toggle edge glow |
@@ -62,7 +64,7 @@ Prerequisites: `.NET 10 SDK` (Windows), and optionally `Inno Setup 6` (`JRSoftwa
 dotnet test tests/MDim.Core.Tests/MDim.Core.Tests.csproj -c Release
 
 # Build release exe, portable zip, SHA256SUMS.txt, and Setup installer
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-release.ps1 -Version 1.3.0
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-release.ps1 -Version 1.4.0
 ```
 
 ## License & Notices

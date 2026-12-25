@@ -708,7 +708,7 @@
             <Grid>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Border Background="#2D1D34" CornerRadius="8" Padding="8,2" Margin="0,0,10,0">
-                        <TextBlock Text="v1.5.0" FontSize="11" FontWeight="Bold" Foreground="#F39BB5" />
+                        <TextBlock Text="v1.6.0" FontSize="11" FontWeight="Bold" Foreground="#F39BB5" />
                     </Border>
                     <TextBlock Text="Changes apply live · Closing keeps MDim in your system tray"
                                FontSize="12" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />

@@ -10,7 +10,7 @@ Native Windows 10/11 desktop app combining reactive **screen-edge music lighting
 - **Visual Theme Toggle (`Cel` / `Neon`):** Switch ASCII Rain and lyric objects between hard-edged **3-tone Cel-shaded** (thick dark outline, thin light rim, chunky offset shadow, squash-and-stretch assembly, dim unshaded rain, full Telugu/Hindi shaping) and glowing **Neon**.
 - **Fisheye HLSL Post-Process:** Optional GPU pixel shader on the offscreen lyrics + objects layer (barrel distortion with sharp center, radial chromatic aberration ≤ 3 px, edge blur, vignette, bass spring impulse, and outward depth motion for lyric objects). Leaves edge glow and desktop completely untouched (`Alt+D+E`, default strength 35%).
 - **Night Mode:** Full-screen black ambient display across every monitor with dim drifting clock, track info, edge glow, lyrics, and display keep-awake. Hold `Esc` for 2 seconds or press `Alt+D+M` to exit and lock Windows.
-- **Lyric Objects:** Subtle procedural neon or ASCII ambient visuals triggered by keywords in English, Telugu, and Hindi (editable via `objects.json`), plus beat-driven ambient particles.
+- **15 Cel-Shaded Lyric Objects:** Offline `objects.json` matcher (no LLM/API key) supporting words, synonyms, phrases (`"broken heart"` beats `"heart"`, `"heart on fire"` → flaming heart), idiom exclusions (`"fall in love"`), and negations (`"no rain"`). One object at a time beside the lyric band, with pop enter, idle, exit, beat bounce, and fisheye depth (`heart`, `broken-heart`, `rain`, `sun`, `moon`, `star`, `fire`, `car`, `road`, `city`, `clock`, `phone`, `rose`, `butterfly`, `crown`).
 - **Desktop-Only Mode:** Optionally fade lyrics out whenever another app covers the desktop center while keeping edge lighting alive.
 - **Media Detection:** Works with Windows media controls (GSMTC), prioritizing **Spotify** and **Apple Music**. Automatically fetches synced lyrics from LRCLIB (with title-only fallback for composer-credited tracks) and caches them locally.
 - **Zero-Waste Idle:** Draws nothing and uses near-zero CPU when playback is paused.
@@ -20,13 +20,13 @@ Native Windows 10/11 desktop app combining reactive **screen-edge music lighting
 ## Installation
 
 ### Option 1: Setup Installer (recommended)
-Download and run `MDim-Setup-1.5.0-win-x64.exe`.
+Download and run `MDim-Setup-1.6.0-win-x64.exe`.
 - Requires Windows 10 (build 19041+) or Windows 11 (64-bit).
 - No separate .NET runtime needed (fully self-contained).
 - Installs per-user by default (no admin required) with optional desktop shortcut and Start with Windows.
 
 ### Option 2: Portable Zip
-Extract `MDim-1.5.0-win-x64-portable.zip` anywhere and launch `MDim.exe`.
+Extract `MDim-1.6.0-win-x64-portable.zip` anywhere and launch `MDim.exe`.
 
 Closing the Settings window keeps MDim running in your **system tray**. Double-clicking `MDim.exe` or the desktop shortcut while running brings Settings straight back to the front.
 
@@ -65,7 +65,7 @@ Prerequisites: `.NET 10 SDK` (Windows), and optionally `Inno Setup 6` (`JRSoftwa
 dotnet test tests/MDim.Core.Tests/MDim.Core.Tests.csproj -c Release
 
 # Build release exe, portable zip, SHA256SUMS.txt, and Setup installer
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-release.ps1 -Version 1.5.0
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-release.ps1 -Version 1.6.0
 ```
 
 ## License & Notices

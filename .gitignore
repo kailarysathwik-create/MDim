@@ -2,6 +2,7 @@
 [Bb]in/
 [Oo]bj/
 node_modules/
+.vercel/
 [Ll]og/
 [Ll]ogs/
 .vs/

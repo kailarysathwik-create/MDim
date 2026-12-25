@@ -6,7 +6,7 @@
     <title>MDim — Musical Dimension</title>
     <meta
       name="description"
-      content="Native Windows screen-edge music lighting, synced lyrics, ASCII rain, cel-shaded lyric objects, and OLED-safe Night Mode."
+      content="Screen-edge music lighting, synced lyrics, ASCII rain, cel-shaded lyric objects, and Night Mode. Available on Windows — expanding to iOS soon."
     />
     <meta name="theme-color" content="#060404" />
     <link rel="icon" type="image/png" href="/MDim-logo.png" />
@@ -31,7 +31,7 @@
     <!-- Minimal HUD -->
     <header class="hud">
       <a class="hud-brand" id="hud-brand" href="#hero-track" aria-label="MDim home">
-        <img src="/MDim-logo.png" alt="MDim logo" width="30" height="30" />
+        <img src="/MDim-logo.png" alt="MDim logo" width="32" height="32" />
         <span>MDim</span>
       </a>
 
@@ -49,8 +49,9 @@
       </div>
     </header>
 
-    <!-- Intro overlay (<= 2.35s, pure red musical bars -> logo glow -> expanding ring) -->
+    <!-- Heavy 3D ASCII intro reveal (<= 2.35s, pure red bars -> original logo -> 3D ASCII shockwave) -->
     <div id="intro-overlay" role="presentation">
+      <canvas id="intro-ascii-canvas" class="intro-ascii-canvas" aria-hidden="true"></canvas>
       <div class="intro-core">
         <div class="intro-bars" aria-hidden="true">
           <span class="intro-bar"></span>
@@ -78,7 +79,7 @@
           <div class="hero-ambient" id="hero-ambient" aria-hidden="true"></div>
 
           <div class="hero-content" id="hero-content">
-            <div class="hero-eyebrow hero-wipe">MDim · Musical Dimension · Native Windows</div>
+            <div class="hero-eyebrow hero-wipe">MDim · Musical Dimension · KPN Studios</div>
 
             <div class="hero-headline-wrap">
               <h1 id="hero-headline" class="hero-headline" aria-label="every beat leaves a light in the dark">
@@ -89,7 +90,7 @@
             </div>
 
             <p class="hero-sub hero-wipe">
-              Screen-edge music lighting, synced lyrics, ASCII rain, cel-shaded objects, and OLED-safe Night Mode — built natively for Windows 10/11.
+              Screen-edge music lighting, synced lyrics, ASCII rain, cel-shaded objects, and Night Mode. Available on Windows — expanding to iOS soon.
             </p>
 
             <div class="hero-actions hero-wipe">
@@ -183,7 +184,7 @@
             <div class="dim-eyebrow night-reveal">05 · Night Mode</div>
             <div class="night-clock night-reveal" id="night-clock" aria-live="off">00:00</div>
             <p class="night-line night-reveal" id="night-line">sleep while the light keeps watch</p>
-            <p class="night-note night-reveal">In-app: keeps display awake · slowly shifts static pixels · hold Esc 2s to lock Windows</p>
+            <p class="night-note night-reveal">In-app: keeps display awake · slowly shifts static pixels · locks cleanly on exit</p>
           </div>
         </div>
       </section>
@@ -204,7 +205,7 @@
           </div>
 
           <p class="finish-copy finish-reveal">
-            Built natively for Windows 10/11 in C# and .NET 10 with DirectComposition, Direct2D, WASAPI loopback, and zero cloud tracking.
+            We are on Windows — expanding to iOS soon.
           </p>
 
           <div class="finish-actions finish-reveal">
@@ -225,8 +226,8 @@
           </p>
 
           <div class="feature-strip finish-reveal" aria-label="Key capabilities">
-            <span>Alt+D+M · Night Mode</span>
-            <span>Alt+D+E · Fisheye Lens</span>
+            <span>Night Mode</span>
+            <span>Fisheye Lens</span>
             <span>Cel / Neon Toggle</span>
             <span>15 Offline Objects</span>
             <span>0% CPU When Paused</span>
@@ -242,54 +243,94 @@
             <span aria-hidden="true">·</span>
             <a href="https://github.com/kailarysathwik-create/MDim/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a>
             <span aria-hidden="true">·</span>
-            <span>Windows 10/11</span>
+            <a class="studio-link" href="https://kpnstudios.com" target="_blank" rel="noopener noreferrer">KPN Studios</a>
           </footer>
         </div>
       </section>
     </main>
 
-    <!-- Brand-new cinematic & musical Dev Tile modal -->
+    <!-- Reworked Noir Red 3D Tilt Developer Tile Modal -->
     <div id="dev-tile-modal" class="dev-tile-modal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="dev-tile-name">
       <div id="dev-tile-backdrop" class="dev-tile-backdrop"></div>
       <canvas id="dev-particles-canvas" class="dev-particles-canvas" aria-hidden="true"></canvas>
 
-      <div class="dev-tile-inner">
-        <div class="dim-eyebrow dev-wipe">Creator · Developer · Designer</div>
+      <div id="dev-card-perspective" class="dev-card-perspective dev-reveal">
+        <div id="dev-card-3d" class="dev-card-3d">
+          <div id="dev-card-shine" class="dev-card-shine" aria-hidden="true"></div>
 
-        <div class="dev-name-wrap">
-          <h2 id="dev-tile-name" class="dev-name" aria-label="Sathwik">
-            <span class="dev-mask"><span class="dev-char">S</span></span>
-            <span class="dev-mask"><span class="dev-char">A</span></span>
-            <span class="dev-mask"><span class="dev-char">T</span></span>
-            <span class="dev-mask"><span class="dev-char">H</span></span>
-            <span class="dev-mask"><span class="dev-char">W</span></span>
-            <span class="dev-mask"><span class="dev-char">I</span></span>
-            <span class="dev-mask"><span class="dev-char">K</span></span>
-          </h2>
-          <div id="dev-beam" class="dev-beam" aria-hidden="true"></div>
-        </div>
+          <div class="dev-card-body">
+            <div class="dev-card-header">
+              <div class="dev-identity">
+                <div class="dev-avatar-wrap">
+                  <img id="dev-avatar-img" src="/me.png" alt="Sathwik Kailary" width="60" height="60" />
+                  <div id="dev-avatar-fallback" class="dev-avatar-fallback" aria-hidden="true">SK</div>
+                </div>
+                <div>
+                  <div class="dev-name-row">
+                    <h3 id="dev-tile-name" class="dev-card-name">Sathwik Kailary</h3>
+                    <span class="dev-badge">DEV</span>
+                  </div>
+                  <p class="dev-role">
+                    Founder &amp; Lead Developer <span class="dev-star">✦</span>
+                    <a class="dev-company" href="https://kpnstudios.com" target="_blank" rel="noopener noreferrer">KPN Studios</a>
+                  </p>
+                </div>
+              </div>
 
-        <div class="dev-eq" aria-hidden="true">
-          <span class="dev-eq-bar"></span>
-          <span class="dev-eq-bar"></span>
-          <span class="dev-eq-bar"></span>
-          <span class="dev-eq-bar"></span>
-          <span class="dev-eq-bar"></span>
-          <span class="dev-eq-bar"></span>
-          <span class="dev-eq-bar"></span>
-        </div>
+              <div class="dev-location">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M12 21s-7-6.2-7-11a7 7 0 1 1 14 0c0 4.8-7 11-7 11z" />
+                  <circle cx="12" cy="10" r="2.5" />
+                </svg>
+                <span>Tirupati, Andhra Pradesh</span>
+              </div>
+            </div>
 
-        <p class="dev-bio dev-wipe">
-          Independent developer crafting native Windows software and atmospheric audio-visual experiences. Built MDim from scratch with C#, .NET 10, DirectComposition, Direct2D, and zero telemetry.
-        </p>
+            <div class="dev-eq" aria-hidden="true">
+              <span class="dev-eq-bar"></span>
+              <span class="dev-eq-bar"></span>
+              <span class="dev-eq-bar"></span>
+              <span class="dev-eq-bar"></span>
+              <span class="dev-eq-bar"></span>
+              <span class="dev-eq-bar"></span>
+              <span class="dev-eq-bar"></span>
+            </div>
 
-        <div class="dev-actions dev-wipe">
-          <a class="primary-cta" href="https://github.com/kailarysathwik-create" target="_blank" rel="noopener noreferrer">
-            GitHub Profile
-          </a>
-          <a class="ghost-cta" href="https://github.com/kailarysathwik-create/MDim" target="_blank" rel="noopener noreferrer">
-            MDim Source
-          </a>
+            <div class="dev-links-grid">
+              <a class="dev-social-link" href="mailto:kpnstudios26@gmail.com">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+                  <rect x="3" y="5" width="18" height="14" rx="2" />
+                  <path d="m3 7 9 6 9-6" />
+                </svg>
+                <span>kpnstudios26@gmail.com</span>
+              </a>
+
+              <a class="dev-social-link" href="https://github.com/kailarysathwik-create" target="_blank" rel="noopener noreferrer">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z" />
+                </svg>
+                <span>@kailarysathwik-create</span>
+              </a>
+
+              <a class="dev-social-link" href="https://instagram.com/sathwik_29dx" target="_blank" rel="noopener noreferrer">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+                  <rect x="3" y="3" width="18" height="18" rx="5" />
+                  <circle cx="12" cy="12" r="4" />
+                  <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
+                </svg>
+                <span>@sathwik_29dx</span>
+              </a>
+
+              <a class="dev-social-link" href="https://instagram.com/kpnstudios" target="_blank" rel="noopener noreferrer">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+                  <rect x="3" y="3" width="18" height="18" rx="5" />
+                  <circle cx="12" cy="12" r="4" />
+                  <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
+                </svg>
+                <span>@kpnstudios</span>
+              </a>
+            </div>
+          </div>
         </div>
       </div>
 

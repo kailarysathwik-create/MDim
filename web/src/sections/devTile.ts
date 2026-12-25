@@ -2,10 +2,6 @@ import gsap from "gsap";
 import type { AudioSample } from "../core/audio";
 
 interface DevParticle {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
   ch: string;
   phase: number;
   orbitR: number;
@@ -17,9 +13,10 @@ interface DevParticle {
 const DEV_GLYPHS = "SATHWIK♪♫*+#=:.";
 
 /**
- * Brand-new cinematic & musical Dev Tile triggered when clicking "Sathwik" in the footer.
- * Features huge Bodoni Moda SATHWIK letter-rise + red beam reveal, ASCII particles floating
- * & orbiting around the name, musical bars pulse, and a soft optional Web Audio chime on open.
+ * Reworked Developer 3D Tilt Tile (from user's Developer3DTile spec),
+ * styled strictly in MDim's Noir Red theme (#060404 / #ff1f35 / #f3ede6, Bodoni Moda + Manrope).
+ * Features ±14deg 3D perspective tilt, dynamic crimson shine beam, translateZ depth pop,
+ * orbiting ASCII music particles, miniature red equalizer bars, and a soft Am9 click chime.
  */
 export function mountDevTile(): { update: (dt: number, audio: AudioSample) => void } {
   const trigger = document.getElementById("sathwik-trigger");
@@ -27,10 +24,11 @@ export function mountDevTile(): { update: (dt: number, audio: AudioSample) => vo
   const closeBtn = document.getElementById("dev-tile-close");
   const backdrop = document.getElementById("dev-tile-backdrop");
   const canvas = document.getElementById("dev-particles-canvas") as HTMLCanvasElement | null;
-  const letters = Array.from(document.querySelectorAll<HTMLElement>(".dev-char"));
-  const beam = document.getElementById("dev-beam");
-  const wipes = Array.from(document.querySelectorAll<HTMLElement>(".dev-wipe"));
+  const tiltWrap = document.getElementById("dev-card-perspective");
+  const tiltCard = document.getElementById("dev-card-3d");
+  const shineEl = document.getElementById("dev-card-shine");
   const bars = Array.from(document.querySelectorAll<HTMLElement>(".dev-eq-bar"));
+  const reveals = Array.from(document.querySelectorAll<HTMLElement>(".dev-reveal"));
 
   if (!trigger || !modal || !canvas) return { update: () => undefined };
   const ctx = canvas.getContext("2d");
@@ -46,18 +44,14 @@ export function mountDevTile(): { update: (dt: number, audio: AudioSample) => vo
   let h = 0;
 
   const particles: DevParticle[] = [];
-  for (let i = 0; i < 68; i++) {
+  for (let i = 0; i < 64; i++) {
     particles.push({
-      x: 0,
-      y: 0,
-      vx: 0,
-      vy: 0,
       ch: DEV_GLYPHS[i % DEV_GLYPHS.length],
       phase: Math.random() * Math.PI * 2,
-      orbitR: 0.14 + Math.random() * 0.34,
+      orbitR: 0.16 + Math.random() * 0.34,
       angle: Math.random() * Math.PI * 2,
-      speed: (Math.random() > 0.5 ? 1 : -1) * (0.14 + Math.random() * 0.24),
-      white: Math.random() > 0.52
+      speed: (Math.random() > 0.5 ? 1 : -1) * (0.14 + Math.random() * 0.22),
+      white: Math.random() > 0.5
     });
   }
 
@@ -76,30 +70,61 @@ export function mountDevTile(): { update: (dt: number, audio: AudioSample) => vo
     ptrY = e.clientY;
   }, { passive: true });
 
-  // Soft, delicate glass chord chime strictly on explicit user click
+  // Interactive 3D tilt + specular crimson shine reflecting mouse / touch position
+  const applyTilt = (clientX: number, clientY: number) => {
+    if (!tiltWrap || !tiltCard || reduced) return;
+    const rect = tiltWrap.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    const rx = ((y - rect.height * 0.5) / (rect.height * 0.5)) * -14;
+    const ry = ((x - rect.width * 0.5) / (rect.width * 0.5)) * 14;
+    const sx = (x / rect.width) * 100;
+    const sy = (y / rect.height) * 100;
+
+    tiltCard.classList.add("tilting");
+    tiltCard.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) scale3d(1.02, 1.02, 1)`;
+    if (shineEl) {
+      shineEl.style.opacity = "1";
+      shineEl.style.background = `radial-gradient(circle at ${sx.toFixed(1)}% ${sy.toFixed(1)}%, rgba(255, 31, 53, 0.28) 0%, rgba(243, 237, 230, 0.06) 24%, transparent 65%)`;
+    }
+  };
+  const resetTilt = () => {
+    if (!tiltCard) return;
+    tiltCard.classList.remove("tilting");
+    tiltCard.style.transform = "rotateX(0deg) rotateY(0deg) scale3d(1, 1, 1)";
+    if (shineEl) shineEl.style.opacity = "0.38";
+  };
+
+  tiltWrap?.addEventListener("pointermove", (e) => applyTilt(e.clientX, e.clientY));
+  tiltWrap?.addEventListener("pointerleave", resetTilt);
+  tiltWrap?.addEventListener("touchmove", (e) => {
+    if (e.touches[0]) applyTilt(e.touches[0].clientX, e.touches[0].clientY);
+  }, { passive: true });
+  tiltWrap?.addEventListener("touchend", resetTilt);
+
+  // Soft delicate musical glass chime strictly on user click
   const playOpenChime = () => {
     try {
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return;
       const ac = new AudioCtx();
       const now = ac.currentTime;
-      const freqs = [220, 261.63, 329.63, 493.88]; // airy Am9 chord
-      freqs.forEach((f, idx) => {
+      [220, 261.63, 329.63, 493.88].forEach((f, idx) => {
         const osc = ac.createOscillator();
         const gain = ac.createGain();
         osc.type = "sine";
-        osc.frequency.setValueAtTime(f, now + idx * 0.055);
-        gain.gain.setValueAtTime(0.0001, now + idx * 0.055);
-        gain.gain.linearRampToValueAtTime(0.045, now + idx * 0.055 + 0.06);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.055 + 1.45);
+        osc.frequency.setValueAtTime(f, now + idx * 0.05);
+        gain.gain.setValueAtTime(0.0001, now + idx * 0.05);
+        gain.gain.linearRampToValueAtTime(0.042, now + idx * 0.05 + 0.055);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.05 + 1.4);
         osc.connect(gain);
         gain.connect(ac.destination);
-        osc.start(now + idx * 0.055);
-        osc.stop(now + idx * 0.055 + 1.5);
+        osc.start(now + idx * 0.05);
+        osc.stop(now + idx * 0.05 + 1.45);
       });
-      window.setTimeout(() => { void ac.close(); }, 1900);
+      window.setTimeout(() => { void ac.close(); }, 1800);
     } catch {
-      // Ignore if audio context is unavailable.
+      // Ignore if audio context unavailable.
     }
   };
 
@@ -109,54 +134,35 @@ export function mountDevTile(): { update: (dt: number, audio: AudioSample) => vo
     modal.classList.add("open");
     modal.setAttribute("aria-hidden", "false");
     document.body.style.overflow = "hidden";
+    resetTilt();
     playOpenChime();
 
     if (reduced) {
-      gsap.set(letters, { yPercent: 0, opacity: 1, filter: "blur(0px)" });
-      gsap.set(wipes, { opacity: 1, clipPath: "inset(0 0% 0 0)" });
-      if (beam) gsap.set(beam, { scaleX: 1, opacity: 0.45 });
+      gsap.set(modal, { opacity: 1 });
+      gsap.set(reveals, { opacity: 1, y: 0, filter: "blur(0px)" });
       return;
     }
 
-    gsap.set(letters, { yPercent: 115, opacity: 0, filter: "blur(12px)" });
-    gsap.set(wipes, { opacity: 0, clipPath: "inset(0 100% 0 0)" });
-    if (beam) gsap.set(beam, { scaleX: 0, opacity: 0, transformOrigin: "left center" });
-
+    gsap.set(reveals, { opacity: 0, y: 18, filter: "blur(8px)" });
     const tl = gsap.timeline();
-    tl.fromTo(modal, { opacity: 0 }, { opacity: 1, duration: 0.34, ease: "power2.out" }, 0);
-    tl.to(letters, {
-      yPercent: 0,
+    tl.fromTo(modal, { opacity: 0 }, { opacity: 1, duration: 0.32, ease: "power2.out" }, 0);
+    tl.to(reveals, {
       opacity: 1,
+      y: 0,
       filter: "blur(0px)",
-      duration: 0.85,
-      stagger: { each: 0.055, from: "center" },
-      ease: "expo.out",
-      onComplete: () => {
-        modal.querySelectorAll(".dev-mask").forEach((el) => el.classList.add("revealed"));
-      }
-    }, 0.12);
-    if (beam) {
-      tl.to(beam, { opacity: 1, duration: 0.08 }, 0.34);
-      tl.to(beam, { scaleX: 1, duration: 0.72, ease: "power3.inOut" }, 0.34);
-      tl.to(beam, { opacity: 0.38, duration: 0.5 }, ">");
-    }
-    tl.to(wipes, {
-      opacity: 1,
-      clipPath: "inset(0 0% 0 0)",
       duration: 0.65,
-      stagger: 0.12,
-      ease: "power3.out"
-    }, 0.68);
+      stagger: 0.08,
+      ease: "expo.out"
+    }, 0.12);
     closeBtn?.focus({ preventScroll: true });
   };
 
   const closeModal = () => {
     if (!open) return;
     open = false;
-    modal.querySelectorAll(".dev-mask").forEach((el) => el.classList.remove("revealed"));
     gsap.to(modal, {
       opacity: 0,
-      duration: 0.28,
+      duration: 0.25,
       ease: "power2.in",
       onComplete: () => {
         modal.classList.remove("open");
@@ -174,6 +180,21 @@ export function mountDevTile(): { update: (dt: number, audio: AudioSample) => vo
     if (open && e.key === "Escape") closeModal();
   });
 
+  // Fallback avatar handler if /me.png isn't uploaded yet (handles already-failed cached loads too)
+  const avatarImg = document.getElementById("dev-avatar-img") as HTMLImageElement | null;
+  const avatarFallback = document.getElementById("dev-avatar-fallback");
+  const showFallback = () => {
+    if (avatarImg) avatarImg.style.display = "none";
+    if (avatarFallback) avatarFallback.style.display = "grid";
+  };
+  if (avatarImg && avatarFallback) {
+    if (avatarImg.complete && avatarImg.naturalWidth === 0) {
+      showFallback();
+    } else {
+      avatarImg.addEventListener("error", showFallback, { once: true });
+    }
+  }
+
   return {
     update: (dt: number, audio: AudioSample) => {
       if (!open) return;
@@ -183,52 +204,45 @@ export function mountDevTile(): { update: (dt: number, audio: AudioSample) => vo
 
       ctx.clearRect(0, 0, w, h);
 
-      // Orbiting ASCII music particles framing the huge SATHWIK name without blocking bio text
+      // Orbiting ASCII music particles framing the 3D card
       const cx = w * 0.5;
-      const cy = h * 0.44;
-      const rx = Math.min(w * 0.46, 580);
-      const ry = Math.min(h * 0.34, 290);
+      const cy = h * 0.5;
+      const rx = Math.min(w * 0.46, 560);
+      const ry = Math.min(h * 0.36, 300);
 
       ctx.save();
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
-        if (!reduced) p.angle += p.speed * dt * (1 + audio.bass * 0.9 + beatPulse * 0.6);
-        const bob = Math.sin(time * 1.4 + p.phase) * 14;
-        let px = cx + Math.cos(p.angle) * (rx * (0.78 + p.orbitR * 1.15));
-        let py = cy + Math.sin(p.angle) * (ry * (0.78 + p.orbitR * 1.1)) + bob;
+        if (!reduced) p.angle += p.speed * dt * (1 + audio.bass * 0.8 + beatPulse * 0.6);
+        let px = cx + Math.cos(p.angle) * (rx * (0.82 + p.orbitR * 1.1));
+        let py = cy + Math.sin(p.angle) * (ry * (0.82 + p.orbitR * 1.1)) + Math.sin(time * 1.3 + p.phase) * 12;
 
         if (!reduced && ptrX > 0) {
           const dx = px - ptrX;
           const dy = py - ptrY;
           const d = Math.hypot(dx, dy);
-          if (d < 130 && d > 1) {
-            const push = (1 - d / 130) * 34;
-            px += (dx / d) * push;
-            py += (dy / d) * push;
+          if (d < 120 && d > 1) {
+            px += (dx / d) * (1 - d / 120) * 28;
+            py += (dy / d) * (1 - d / 120) * 28;
           }
         }
 
         const twinkle = 0.45 + 0.55 * Math.sin(time * 2.8 + p.phase);
-        const distCenter = Math.hypot((px - cx) / 280, (py - (cy + 95)) / 120);
-        const clearBio = Math.max(0.16, Math.min(1, (distCenter - 0.55) / 0.65));
         const size = p.ch === "♪" || p.ch === "♫" ? 16 : 12;
         ctx.font = `${twinkle > 0.8 ? 700 : 500} ${size}px ui-monospace, "Cascadia Mono", Consolas, monospace`;
         ctx.fillStyle = p.white && twinkle > 0.68 ? "#f3ede6" : "#ff1f35";
         ctx.shadowColor = "#ff1f35";
         ctx.shadowBlur = twinkle > 0.72 ? 12 : 4;
-        ctx.globalAlpha = (0.24 + twinkle * 0.62) * clearBio;
+        ctx.globalAlpha = 0.25 + twinkle * 0.58;
         ctx.fillText(p.ch, px, py);
       }
       ctx.restore();
 
-      // Gentle rhythmic bars below name
       bars.forEach((b, i) => {
         const base = 0.28 + 0.52 * Math.abs(Math.sin(time * 2.6 + i * 0.55));
-        const lvl = Math.min(1.2, base * (0.72 + audio.bass * 0.85 + beatPulse * 0.4));
-        b.style.transform = `scaleY(${lvl.toFixed(3)})`;
+        b.style.transform = `scaleY(${Math.min(1.2, base * (0.72 + audio.bass * 0.85 + beatPulse * 0.4)).toFixed(3)})`;
       });
     }
   };

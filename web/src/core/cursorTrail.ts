@@ -12,11 +12,16 @@ interface Spark {
   life: number;
   size: number;
   white: boolean;
+  glyph: string | null;
+  rot: number;
+  vRot: number;
 }
 
+const TRAIL_ASCII = ["♪", "♫", "*", "+", "#", "·"];
+
 /**
- * Pure crimson & off-white cursor light ribbon with delicate glitter sparks on movement.
- * Disabled automatically on touch pointers and prefers-reduced-motion.
+ * Pure crimson & off-white cursor light ribbon with musical ASCII glyphs and glitter sparks.
+ * Auto-disabled on touch pointers and prefers-reduced-motion.
  */
 export class CursorTrail {
   private readonly canvas: HTMLCanvasElement;
@@ -26,6 +31,7 @@ export class CursorTrail {
   private readonly enabled: boolean;
   private lastX = -999;
   private lastY = -999;
+  private spawnStep = 0;
 
   constructor(canvasId: string) {
     this.canvas = document.getElementById(canvasId) as HTMLCanvasElement;
@@ -49,15 +55,20 @@ export class CursorTrail {
       if (this.points.length > 20) this.points.shift();
 
       const speed = Math.hypot(dx, dy);
-      if (speed > 8 && this.sparks.length < 36) {
+      if (speed > 6 && this.sparks.length < 48) {
+        this.spawnStep++;
+        const isAscii = this.spawnStep % 2 === 0;
         this.sparks.push({
-          x: e.clientX + (Math.random() - 0.5) * 10,
-          y: e.clientY + (Math.random() - 0.5) * 10,
-          vx: (Math.random() - 0.5) * 28,
-          vy: (Math.random() - 0.5) * 28 - 10,
+          x: e.clientX + (Math.random() - 0.5) * 14,
+          y: e.clientY + (Math.random() - 0.5) * 14,
+          vx: (Math.random() - 0.5) * 32 + dx * 0.08,
+          vy: (Math.random() - 0.5) * 24 - 22,
           life: 1,
-          size: 1 + Math.random() * 1.8,
-          white: Math.random() > 0.45
+          size: isAscii ? 11 + Math.random() * 6 : 1.1 + Math.random() * 1.9,
+          white: Math.random() > 0.45,
+          glyph: isAscii ? TRAIL_ASCII[this.spawnStep % TRAIL_ASCII.length] : null,
+          rot: (Math.random() - 0.5) * 0.6,
+          vRot: (Math.random() - 0.5) * 1.4
         });
       }
     }, { passive: true });
@@ -90,8 +101,8 @@ export class CursorTrail {
         const p1 = points[i];
         const t = i / points.length;
         ctx.strokeStyle = "#ff1f35";
-        ctx.globalAlpha = Math.max(0, p1.life * 0.22 * t);
-        ctx.lineWidth = 1.5 + t * 11;
+        ctx.globalAlpha = Math.max(0, p1.life * 0.2 * t);
+        ctx.lineWidth = 1.5 + t * 10;
         ctx.beginPath();
         ctx.moveTo(p0.x, p0.y);
         ctx.lineTo(p1.x, p1.y);
@@ -111,24 +122,35 @@ export class CursorTrail {
       ctx.restore();
     }
 
-    // Subtle off-white / crimson glitter micro-sparks
+    // Musical ASCII glyphs & delicate off-white / crimson glitter sparks
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
     for (let i = sparks.length - 1; i >= 0; i--) {
       const s = sparks[i];
-      s.life -= dt * 1.9;
+      s.life -= dt * (s.glyph ? 1.25 : 1.9);
       if (s.life <= 0) {
         sparks.splice(i, 1);
         continue;
       }
       s.x += s.vx * dt;
       s.y += s.vy * dt;
+      s.rot += s.vRot * dt;
+
       ctx.save();
-      ctx.globalAlpha = s.life * 0.8;
+      ctx.globalAlpha = Math.min(1, s.life * (s.glyph ? 0.78 : 0.85));
       ctx.fillStyle = s.white ? "#f3ede6" : "#ff1f35";
       ctx.shadowColor = "#ff1f35";
-      ctx.shadowBlur = 8;
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, s.size * (0.4 + s.life * 0.6), 0, Math.PI * 2);
-      ctx.fill();
+      ctx.shadowBlur = 9;
+      if (s.glyph) {
+        ctx.translate(s.x, s.y);
+        ctx.rotate(s.rot);
+        ctx.font = `600 ${Math.round(s.size * (0.75 + s.life * 0.35))}px ui-monospace, "Cascadia Mono", Consolas, monospace`;
+        ctx.fillText(s.glyph, 0, 0);
+      } else {
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.size * (0.4 + s.life * 0.6), 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
   }

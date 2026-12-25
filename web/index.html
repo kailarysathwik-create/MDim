@@ -10,6 +10,8 @@
     />
     <meta name="theme-color" content="#060404" />
     <link rel="icon" type="image/png" href="/MDim-logo.png" />
+    <link rel="preload" as="image" href="/MDim-logo.png" fetchpriority="high" />
+    <link rel="preload" as="image" href="/me.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -65,7 +67,7 @@
           <span class="intro-bar"></span>
         </div>
         <div class="intro-logo" id="intro-logo">
-          <img src="/MDim-logo.png" alt="" width="96" height="96" />
+          <img src="/MDim-logo.png" alt="" width="96" height="96" loading="eager" decoding="sync" fetchpriority="high" />
         </div>
       </div>
       <div class="intro-ring" id="intro-ring" aria-hidden="true"></div>
@@ -90,7 +92,8 @@
             </div>
 
             <p class="hero-sub hero-wipe">
-              Screen-edge music lighting, synced lyrics, ASCII rain, cel-shaded objects, and Night Mode. Available on Windows — expanding to iOS soon.
+              Screen-edge music lighting, synced lyrics, ASCII rain, cel-shaded objects, and Night Mode.
+              Works seamlessly with <span class="live-gradient-text">Spotify</span> and <span class="live-gradient-text">Apple Music</span>.
             </p>
 
             <div class="hero-actions hero-wipe">
@@ -205,7 +208,7 @@
           </div>
 
           <p class="finish-copy finish-reveal">
-            We are on Windows — expanding to iOS soon.
+            Works with <span class="live-gradient-text">Spotify</span> and <span class="live-gradient-text">Apple Music</span>. We are on Windows — expanding to iOS soon.
           </p>
 
           <div class="finish-actions finish-reveal">
@@ -262,7 +265,7 @@
             <div class="dev-card-header">
               <div class="dev-identity">
                 <div class="dev-avatar-wrap">
-                  <img id="dev-avatar-img" src="/me.png" alt="Sathwik Kailary" width="60" height="60" />
+                  <img id="dev-avatar-img" src="/me.png" alt="Sathwik Kailary" width="60" height="60" loading="eager" decoding="async" />
                   <div id="dev-avatar-fallback" class="dev-avatar-fallback" aria-hidden="true">SK</div>
                 </div>
                 <div>

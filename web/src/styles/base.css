@@ -788,6 +788,23 @@ main { position: relative; z-index: var(--z-stage); }
 }
 .site-footer a:hover { color: var(--red); }
 
+/* Reusable animated crimson <-> off-white shimmer gradient (used on Sathwik, Spotify, Apple Music) */
+.live-gradient-text {
+  display: inline-block;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  background-image: linear-gradient(90deg, #f3ede6 0%, #ff1f35 28%, #ff6b7a 50%, #ff1f35 72%, #f3ede6 100%);
+  background-size: 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  padding-right: 0.08em;
+  animation: sathwikShimmer 3.6s linear infinite;
+}
+
 /* Lively animated gradient on "Sathwik" (zero bubble/pill, crisp italic sweep) */
 .sathwik-link {
   display: inline-block;

@@ -15,18 +15,18 @@ interface AsciiBurstGlyph {
 const BURST_CHARS = "♪♫@#*+=:01";
 
 function waitAssetsReady(): Promise<void> {
-  const fontsReady = document.fonts?.ready ?? Promise.resolve();
   const logoImg = document.querySelector<HTMLImageElement>("#intro-logo img");
   const imgReady = logoImg
-    ? (logoImg.complete
+    ? (logoImg.complete && logoImg.naturalWidth > 0
       ? Promise.resolve()
       : new Promise<void>((res) => {
           logoImg.addEventListener("load", () => res(), { once: true });
           logoImg.addEventListener("error", () => res(), { once: true });
         }))
     : Promise.resolve();
-  const timeout = new Promise<void>((res) => window.setTimeout(res, 780));
-  return Promise.race([Promise.all([fontsReady, imgReady]).then(() => undefined), timeout]);
+  // Never block the intro logo waiting on external webfonts; cap wait tightly.
+  const timeout = new Promise<void>((res) => window.setTimeout(res, 240));
+  return Promise.race([imgReady, timeout]);
 }
 
 /**
@@ -126,7 +126,7 @@ export async function runIntro(edgeGlow: EdgeGlowController, onReveal: () => voi
 
   const startedAt = performance.now();
   await waitAssetsReady();
-  const minLoaderMs = 680;
+  const minLoaderMs = 360;
   const remaining = Math.max(0, minLoaderMs - (performance.now() - startedAt));
   if (remaining > 0 && !finished) {
     await new Promise<void>((res) => window.setTimeout(res, remaining));

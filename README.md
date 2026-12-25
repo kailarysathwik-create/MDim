@@ -1,0 +1,67 @@
+# MDim — Musical Dimension
+
+Native Windows 10/11 desktop app combining reactive **screen-edge music lighting** with **word-by-word synced lyrics** in a single lightweight, click-through overlay. No Electron, no WebView.
+
+## Features
+
+- **Screen-Edge Glow (5 styles):** Flow, Pulse, ASCII Edge, Ripple, and Still — colored automatically from album art or custom hex/preset palettes, driven live by WASAPI loopback bass & beat detection.
+- **Synced Lyrics (6 styles):** Signature Handwriting, Big Line, Bubbles, Drop, ASCII Rain, and ASCII Type — bundled OFL fonts for English (`Sora`, `Sacramento`), Telugu (`Ramabhadra`, `Mandali`), Hindi (`Kalam`), and ASCII (`JetBrains Mono`).
+- **Lyric Objects:** Subtle procedural neon or ASCII ambient visuals triggered by keywords in English, Telugu, and Hindi (editable via `objects.json`), plus beat-driven ambient particles.
+- **Desktop-Only Mode:** Optionally fade lyrics out whenever another app covers the desktop center while keeping edge lighting alive.
+- **Media Detection:** Works with Windows media controls (GSMTC), prioritizing **Spotify** and **Apple Music**. Automatically fetches synced lyrics from LRCLIB (with title-only fallback for composer-credited tracks) and caches them locally.
+- **Zero-Waste Idle:** Draws nothing and uses near-zero CPU when playback is paused.
+- **Multi-Monitor & DPI Ready:** Per-Monitor V2 DPI scaling, work-area centering, monitor switcher, global hotkeys, and system tray integration.
+- **Privacy First:** Audio is analyzed strictly in memory for FFT bass/beat energy. Audio is never recorded or saved.
+
+## Installation
+
+### Option 1: Setup Installer (recommended)
+Download and run `MDim-Setup-1.0.0-win-x64.exe`.
+- Requires Windows 10 (build 19041+) or Windows 11 (64-bit).
+- No separate .NET runtime needed (fully self-contained).
+- Installs per-user by default (no admin required) with optional desktop shortcut and Start with Windows.
+
+### Option 2: Portable Zip
+Extract `MDim-1.0.0-win-x64-portable.zip` anywhere and launch `MDim.exe`.
+
+Closing the Settings window keeps MDim running in your **system tray**. Double-clicking `MDim.exe` or the desktop shortcut while running brings Settings straight back to the front.
+
+## Global Hotkeys
+
+| Shortcut | Action |
+|---|---|
+| `Ctrl + Alt + ←` | Shift lyrics −100 ms (earlier, saved per song) |
+| `Ctrl + Alt + →` | Shift lyrics +100 ms (later, saved per song) |
+| `Ctrl + Alt + 0` | Reset song timing offset |
+| `Ctrl + Alt + G` | Toggle edge glow |
+| `Ctrl + Alt + L` | Toggle lyrics overlay |
+
+## User Data & Logs
+
+- Settings: `%LocalAppData%\MDim\settings.json`
+- Per-song offsets: `%LocalAppData%\MDim\offsets.json`
+- Lyrics cache: `%LocalAppData%\MDim\lyrics-cache\`
+- Keyword objects: `%LocalAppData%\MDim\objects.json`
+- Diagnostic log: `%LocalAppData%\MDim\mdim.log`
+
+## Troubleshooting
+
+- **Lyrics aren't showing over apps:** Uncheck **Desktop Only (Lyrics)** in Quick Controls if you want lyrics visible while browsers, editors, or players are open.
+- **Lyrics timing feels slightly early/late:** Use `Ctrl+Alt+←` / `→` or the offset buttons in Settings; each track remembers its own offset.
+- **No music playing yet:** Turn on **Preview Demo Track** in Settings to preview styles and lighting immediately.
+
+## Building From Source
+
+Prerequisites: `.NET 10 SDK` (Windows), and optionally `Inno Setup 6` (`JRSoftware.InnoSetup`) to build the setup executable.
+
+```powershell
+# Run tests
+dotnet test tests/MDim.Core.Tests/MDim.Core.Tests.csproj -c Release
+
+# Build release exe, portable zip, SHA256SUMS.txt, and Setup installer
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-release.ps1 -Version 1.0.0
+```
+
+## License & Notices
+
+MIT License — see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for MIT/OFL attributions.

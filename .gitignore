@@ -17,6 +17,7 @@ TestResults/
 
 # Publish outputs
 publish/
+dist/
 [Pp]ublish[Oo]utput/
 artifacts/
 *.publishsettings

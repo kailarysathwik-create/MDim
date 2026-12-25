@@ -1,0 +1,33 @@
+using MDim.Core.Styles;
+
+namespace MDim.Core.Config;
+
+public sealed class AppSettings
+{
+    public bool ShowGlow { get; set; } = true;
+    public bool ShowLyrics { get; set; } = true;
+    public bool LyricsOnDesktopOnly { get; set; } = true;
+    public bool ShowObjects { get; set; } = true;
+    public float ObjectIntensity { get; set; } = 0.7f;
+
+    public string LightStyleId { get; set; } = "flow";
+    public string LyricStyleId { get; set; } = "handwriting";
+
+    public int MonitorIndex { get; set; } = 0;
+    public string? MonitorDeviceName { get; set; }
+
+    public float Thickness { get; set; } = 32f;
+    public float Brightness { get; set; } = 0.95f;
+    public float Speed { get; set; } = 1.0f;
+
+    public bool UseAlbumColors { get; set; } = true;
+    public string ManualColor0 { get; set; } = "#ff2e5b";
+    public string ManualColor1 { get; set; } = "#8f3dff";
+    public string ManualColor2 { get; set; } = "#ff6a2b";
+
+    public float LyricVerticalPosition { get; set; } = 0f;
+    public float LyricSizeScale { get; set; } = 1.0f;
+    public MotionIntensity MotionIntensity { get; set; } = MotionIntensity.Calm;
+
+    public bool StartWithWindows { get; set; } = false;
+}

@@ -723,7 +723,126 @@ main { position: relative; z-index: var(--z-stage); }
   color: rgba(243, 237, 230, 0.46);
 }
 
-/* DIMENSION 06 — NIGHT MODE */
+/* DIMENSION 06 — 23 LYRIC EFFECTS LIVE PREVIEW */
+.effects-track {
+  position: relative;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  padding: 108px var(--edge-inset) 96px;
+}
+.effects-inner {
+  width: min(980px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.effects-stage-card {
+  width: 100%;
+  margin-top: 28px;
+  border-radius: 26px;
+  border: 1px solid rgba(255, 31, 53, 0.28);
+  background: radial-gradient(circle at 50% 48%, rgba(255, 31, 53, 0.08), rgba(10, 6, 7, 0.94) 68%);
+  box-shadow: 0 24px 68px rgba(0, 0, 0, 0.72), 0 0 42px rgba(255, 31, 53, 0.12);
+  overflow: hidden;
+}
+.effects-stage-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid rgba(243, 237, 230, 0.08);
+  flex-wrap: wrap;
+}
+.effects-active-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-primary);
+}
+.effects-stage-actions {
+  display: inline-flex;
+  gap: 8px;
+}
+.fx-action-btn {
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 7px 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(243, 237, 230, 0.2);
+  background: rgba(14, 9, 10, 0.72);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+.fx-action-btn:hover {
+  border-color: var(--red);
+}
+.fx-action-btn.active {
+  background: var(--red);
+  border-color: var(--red);
+  box-shadow: 0 6px 20px rgba(255, 31, 53, 0.42);
+}
+.effects-preview-canvas {
+  width: 100%;
+  height: clamp(190px, 28vh, 270px);
+  display: block;
+}
+.effects-progress-track {
+  width: 100%;
+  height: 3px;
+  background: rgba(243, 237, 230, 0.08);
+}
+.effects-progress-fill {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, var(--red), #f3ede6);
+  transform-origin: left center;
+  transform: scaleX(0);
+}
+.effects-pill-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 22px;
+  width: 100%;
+}
+.fx-pill {
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  padding: 8px 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(243, 237, 230, 0.14);
+  background: rgba(14, 9, 10, 0.65);
+  color: rgba(243, 237, 230, 0.72);
+  cursor: pointer;
+  transition: transform 0.18s var(--ease-expo), border-color 0.18s ease, background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+.fx-pill:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 31, 53, 0.7);
+  color: var(--text-primary);
+}
+.fx-pill.active {
+  background: var(--red);
+  border-color: var(--red);
+  color: #f3ede6;
+  box-shadow: 0 6px 20px rgba(255, 31, 53, 0.42);
+}
+
+/* DIMENSION 07 — NIGHT MODE */
 .night-track { position: relative; height: 155vh; }
 .night-drift-wrap {
   position: relative;

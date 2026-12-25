@@ -203,11 +203,41 @@
         </div>
       </section>
 
-      <!-- Dimension 06: Night Mode -->
-      <section class="night-track" id="night-track" aria-label="Dimension 06: Night Mode">
+      <!-- Dimension 06: Interactive 23 Lyric Effects Preview -->
+      <section class="effects-track" id="effects-track" aria-label="Dimension 06: 23 Lyric Effects">
+        <div class="effects-inner">
+          <div class="dim-eyebrow fx-reveal">06 · 23 Lyric Effects</div>
+          <h2 class="viz-title fx-reveal">Every word. <em>Your signature.</em></h2>
+          <p class="dim-caption fx-reveal">
+            Select any of the <strong>23 lyric effects</strong> to preview live word-synced entrances — or flip on <strong>Auto mix</strong> to cycle smoothly at every phrase break. Supports English, Telugu, and Hindi clusters.
+          </p>
+
+          <div class="effects-stage-card fx-reveal">
+            <div class="effects-stage-top">
+              <span class="effects-active-badge">
+                <span class="obj-dot" aria-hidden="true"></span>
+                <span id="effects-active-name">Big Line</span>
+              </span>
+              <div class="effects-stage-actions">
+                <button type="button" id="effects-automix-btn" class="fx-action-btn" aria-pressed="false">Auto mix (23)</button>
+                <button type="button" id="effects-replay-btn" class="fx-action-btn">Replay</button>
+              </div>
+            </div>
+            <canvas id="effects-preview-canvas" class="effects-preview-canvas" aria-label="Live lyric effect preview"></canvas>
+            <div class="effects-progress-track" aria-hidden="true">
+              <div class="effects-progress-fill" id="effects-progress-fill"></div>
+            </div>
+          </div>
+
+          <div class="effects-pill-grid fx-reveal" id="effects-pill-grid" role="group" aria-label="Choose lyric effect"></div>
+        </div>
+      </section>
+
+      <!-- Dimension 07: Night Mode -->
+      <section class="night-track" id="night-track" aria-label="Dimension 07: Night Mode">
         <div class="dim-sticky">
           <div class="night-drift-wrap" id="night-drift-wrap">
-            <div class="dim-eyebrow night-reveal">06 · Night Mode</div>
+            <div class="dim-eyebrow night-reveal">07 · Night Mode</div>
             <div class="night-clock night-reveal" id="night-clock" aria-live="off">00:00</div>
             <p class="night-line night-reveal" id="night-line">sleep while the light keeps watch</p>
             <p class="night-note night-reveal">In-app: keeps display awake · slowly shifts static pixels · locks cleanly on exit</p>
@@ -215,13 +245,13 @@
         </div>
       </section>
 
-      <!-- Dimension 07: Finish -->
+      <!-- Dimension 08: Finish -->
       <section class="finish-section" id="finish-section" aria-label="Finish and links">
         <div class="finish-inner">
           <div class="finish-logo finish-reveal">
             <img src="/MDim-logo.png" alt="MDim logo" width="76" height="76" />
           </div>
-          <div class="dim-eyebrow finish-reveal">07 · Musical Dimension</div>
+          <div class="dim-eyebrow finish-reveal">08 · Musical Dimension</div>
 
           <div class="finish-title-wrap">
             <h2 class="finish-title" aria-label="Music you can see.">

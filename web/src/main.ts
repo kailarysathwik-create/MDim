@@ -9,6 +9,7 @@ import { EdgeGlowController } from "./core/edgeGlow";
 import { mountAsciiCel } from "./sections/asciiCel";
 import { AsciiMusicNote } from "./sections/asciiMusicNote";
 import { mountAsciiVisualizerSection } from "./sections/asciiVisualizerSection";
+import { mountEffectsPreviewSection } from "./sections/effectsPreviewSection";
 import { mountDevTile } from "./sections/devTile";
 import { mountFinish } from "./sections/finish";
 import { mountHero } from "./sections/hero";
@@ -98,6 +99,7 @@ function boot(): void {
   const lyrics = mountLyrics();
   const asciiCel = mountAsciiCel();
   const asciiVisualizer = mountAsciiVisualizerSection();
+  const effectsPreview = mountEffectsPreviewSection();
   const nightMode = mountNightMode(edgeGlow);
   const devTile = mountDevTile();
   mountFinish(edgeGlow);
@@ -146,6 +148,7 @@ function boot(): void {
     lyrics.update(dt, sample);
     asciiCel.update(dt, sample);
     asciiVisualizer.update(dt, sample);
+    effectsPreview.update(dt, sample);
     fisheyeCtrl?.update(dt, sample);
     nightMode.update(dt, sample);
     devTile.update(dt, sample);

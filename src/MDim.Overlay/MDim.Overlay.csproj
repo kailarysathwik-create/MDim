@@ -17,6 +17,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Assets\scripts.jhf" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\MDim.Core\MDim.Core.csproj" />
   </ItemGroup>
 

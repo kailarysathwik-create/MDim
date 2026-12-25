@@ -37,3 +37,14 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+---
+
+## Hershey Vector Fonts (`scripts.jhf`)
+
+MDim embeds Dr. A. V. Hershey's single-stroke **Script Simplex** vector font
+(`scripts.jhf`) for stroke-by-stroke English neon handwriting animation.
+The original Hershey font coordinate data produced at the U.S. National Bureau
+of Standards / Naval Weapons Laboratory is in the **public domain** and may be
+freely used with historical acknowledgment.
+

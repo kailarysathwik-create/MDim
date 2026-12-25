@@ -10,6 +10,7 @@ internal static class NativeMethods
     public const uint WS_EX_TOPMOST = 0x00000008;
     public const uint WS_EX_TRANSPARENT = 0x00000020;
     public const uint WS_EX_TOOLWINDOW = 0x00000080;
+    public const uint WS_EX_LAYERED = 0x00080000;
     public const uint WS_EX_NOACTIVATE = 0x08000000;
     public const uint WS_EX_NOREDIRECTIONBITMAP = 0x00200000;
 
@@ -17,7 +18,9 @@ internal static class NativeMethods
     public const uint WM_SIZE = 0x0005;
     public const uint WM_CLOSE = 0x0010;
     public const uint WM_DISPLAYCHANGE = 0x007E;
+    public const uint WM_NCHITTEST = 0x0084;
     public const uint WM_DPICHANGED = 0x02E0;
+    public static readonly nint HTTRANSPARENT = new(-1);
     public const uint WM_APP = 0x8000;
     public const uint WM_APP_MOVE_MONITOR = WM_APP + 1;
 

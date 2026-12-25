@@ -104,9 +104,11 @@ public sealed class OverlayWindow : IDisposable
             }
 
             var mon = CurrentMonitor;
+            // WS_EX_LAYERED + WS_EX_TRANSPARENT is required by Win32 for cross-process mouse click-through.
             uint exStyle =
                 NativeMethods.WS_EX_TOPMOST |
                 NativeMethods.WS_EX_TOOLWINDOW |
+                NativeMethods.WS_EX_LAYERED |
                 NativeMethods.WS_EX_TRANSPARENT |
                 NativeMethods.WS_EX_NOACTIVATE |
                 NativeMethods.WS_EX_NOREDIRECTIONBITMAP;
@@ -186,6 +188,9 @@ public sealed class OverlayWindow : IDisposable
                 DisplaysChanged?.Invoke(this, EventArgs.Empty);
                 return nint.Zero;
             }
+
+            case NativeMethods.WM_NCHITTEST:
+                return NativeMethods.HTTRANSPARENT;
 
             case NativeMethods.WM_CLOSE:
                 NativeMethods.DestroyWindow(hWnd);

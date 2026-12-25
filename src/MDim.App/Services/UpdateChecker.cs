@@ -20,12 +20,13 @@ public sealed record UpdateCheckResult(
 public static class UpdateChecker
 {
     private const string ReleasesApi = "https://api.github.com/repos/kailarysathwik-create/MDim/releases/latest";
-    public const string ReleasesPage = "https://github.com/kailarysathwik-create/MDim/releases/latest";
+    public const string WebsiteDownloadUrl = "https://mdim.kpnstudios.com/#finish-section";
+    public const string ReleasesPage = WebsiteDownloadUrl;
 
     public static string GetCurrentVersionString()
     {
         var v = Assembly.GetExecutingAssembly().GetName().Version;
-        return v is null ? "1.8.0" : $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}";
+        return v is null ? "1.9.0" : $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}";
     }
 
     public static bool IsPackagedApp()
@@ -70,7 +71,22 @@ public static class UpdateChecker
             await using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
             using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
             string tag = doc.RootElement.TryGetProperty("tag_name", out var tEl) ? (tEl.GetString() ?? "") : "";
-            string url = doc.RootElement.TryGetProperty("html_url", out var uEl) ? (uEl.GetString() ?? ReleasesPage) : ReleasesPage;
+
+            // Prefer the direct Setup .exe download URL — never send users to the GitHub source-code page.
+            string url = WebsiteDownloadUrl;
+            if (doc.RootElement.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var asset in assets.EnumerateArray())
+                {
+                    string name = asset.TryGetProperty("name", out var nEl) ? (nEl.GetString() ?? "") : "";
+                    string dl = asset.TryGetProperty("browser_download_url", out var dEl) ? (dEl.GetString() ?? "") : "";
+                    if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(dl))
+                    {
+                        url = dl;
+                        break;
+                    }
+                }
+            }
 
             string latestStr = tag.TrimStart('v', 'V').Trim();
             if (Version.TryParse(NormalizeSemver(latestStr), out var latest) &&

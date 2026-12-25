@@ -36,6 +36,7 @@ public sealed class AppSettings
     public float LyricVerticalPosition { get; set; } = -0.16f;
     public float LyricSizeScale { get; set; } = 1.18f;
     public MotionIntensity MotionIntensity { get; set; } = MotionIntensity.Calm;
+    public VisualTheme VisualTheme { get; set; } = VisualTheme.Cel;
 
     public bool StartWithWindows { get; set; } = false;
 }

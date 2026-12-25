@@ -30,6 +30,7 @@ public sealed class OverlayRenderState
     public float LyricVerticalPosition { get; set; } = -0.16f;
     public float LyricSizeScale { get; set; } = 1.18f;
     public MotionIntensity MotionIntensity { get; set; } = MotionIntensity.Calm;
+    public VisualTheme VisualTheme { get; set; } = VisualTheme.Cel;
     public string LightStyleId { get; set; } = "flow";
     public string LyricStyleId { get; set; } = "big-line";
     public float Thickness { get; set; } = 32f;
@@ -349,7 +350,8 @@ public sealed class OverlayRenderer : IDisposable
                 LyricSizeScale: snap.LyricSizeScale,
                 MotionIntensity: snap.MotionIntensity,
                 SongTempoFactor: TextMotionHelper.EstimateTempoFactor(currentLine),
-                LyricOpacity: _lyricVisibility);
+                LyricOpacity: _lyricVisibility,
+                VisualTheme: snap.VisualTheme);
 
             var frameSw = Stopwatch.StartNew();
 

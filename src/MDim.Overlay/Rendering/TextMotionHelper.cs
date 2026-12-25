@@ -1,4 +1,5 @@
 using MDim.Core.Lyrics;
+using MDim.Core.Palette;
 using MDim.Core.Styles;
 
 namespace MDim.Overlay.Rendering;
@@ -122,6 +123,42 @@ public static class TextMotionHelper
         float curveY = -MathF.Sign(ny) * (nx * nx) * s * 14f * Math.Clamp(Math.Abs(ny) + 0.35f, 0f, 1f);
         float tilt = nx * ny * s * 0.10f;
         return (cx + rx * warp, cy + ry * warp + curveY, Math.Clamp(scale, 0.72f, 1.38f), tilt);
+    }
+
+    /// <summary>
+    /// Computes 3 flat hard-edged cel-shading tones (highlight, base, shade) from the album palette,
+    /// plus a deep ink outline and thin light outer rim so words read cleanly on dark wallpapers.
+    /// </summary>
+    public static (RgbColor Highlight, RgbColor Base, RgbColor Shade, RgbColor Ink, RgbColor Rim) ComputeCelTones(
+        RgbColor c0,
+        RgbColor c1)
+    {
+        var highlight = RgbColor.Lerp(c0, RgbColor.White, 0.72f);
+        var baseTone = c0;
+        var darkMix = RgbColor.Lerp(c0, c1, 0.48f);
+        var shade = new RgbColor(
+            (byte)Math.Clamp((int)(darkMix.R * 0.56f), 0, 255),
+            (byte)Math.Clamp((int)(darkMix.G * 0.56f), 0, 255),
+            (byte)Math.Clamp((int)(darkMix.B * 0.56f), 0, 255));
+        var ink = new RgbColor(12, 9, 18);
+        var rim = new RgbColor(246, 240, 255);
+        return (highlight, baseTone, shade, ink, rim);
+    }
+
+    /// <summary>
+    /// Crisp comic/cel squash-and-stretch curve on snap-in (progress 0..1 over ~220ms).
+    /// </summary>
+    public static (float ScaleX, float ScaleY) CelSquashStretch(float snapT)
+    {
+        if (snapT <= 0f) return (0.76f, 1.24f);
+        if (snapT >= 1f) return (1f, 1f);
+
+        // Quick wide squash -> tiny tall rebound -> settle at (1, 1).
+        float damp = MathF.Exp(-5.5f * snapT);
+        float wave = MathF.Cos(snapT * MathF.PI * 2.4f);
+        float sx = 1f + 0.16f * damp * wave;
+        float sy = 1f - 0.14f * damp * wave;
+        return (Math.Clamp(sx, 0.85f, 1.22f), Math.Clamp(sy, 0.82f, 1.18f));
     }
 
     /// <summary>

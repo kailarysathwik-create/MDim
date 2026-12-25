@@ -10,9 +10,12 @@ using Vortice.Mathematics;
 namespace MDim.Overlay.Styles.Lyric;
 
 /// <summary>
-/// Active word forms out of falling monospace rain characters that lock into crisp cel-shaded
-/// block letters (hard ink silhouette + stepped highlight/midtone/shadow bands) timed to song pace,
-/// then crumble downward. No boxes or brackets — pure ASCII rain!
+/// ASCII Rain lyric style with selectable VisualTheme:
+/// - Cel: dim unshaded ASCII characters rush in, then snap with squash-and-stretch into a solid
+///   shaped DirectWrite word (English, Telugu, Hindi, any language) featuring 3 flat album-palette
+///   tones (highlight / base / shade), thick dark ink outline, thin light outer rim, and solid
+///   down-right 3D shadow — then breaks back into falling ASCII characters on exit. Zero blur or gradients!
+/// - Neon: glowing falling monospace rain locking into block letters.
 /// </summary>
 public sealed class AsciiRainLyricStyle : ID2DLyricStyle, IDisposable
 {
@@ -20,9 +23,22 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle, IDisposable
 
     public string Id => "ascii-rain";
     public string DisplayName => "ASCII Rain";
-    public string Description => "Falling monospace rain locks into crisp cel-shaded block letters, then crumbles away.";
+    public string Description => "Dim ASCII rain rushes in and snaps into a solid cel-shaded or neon word, then crumbles away.";
     public bool IsAnimated => true;
     public LyricObjectRenderMode PreferredObjectMode => LyricObjectRenderMode.Ascii;
+
+    private sealed class RainDrop
+    {
+        public float TargetX;
+        public float TargetY;
+        public float SpawnX;
+        public float SpawnY;
+        public float Delay;
+        public float FallSpeed;
+        public float DriftX;
+        public float Age;
+        public char Glyph;
+    }
 
     private sealed class BlockPixel
     {
@@ -46,8 +62,13 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle, IDisposable
     private float _cachedVertPos;
     private float _cachedW;
     private float _cachedH;
-    private readonly List<BlockPixel> _pixels = [];
-    private readonly List<BlockPixel> _crumbling = [];
+    private VisualTheme _cachedTheme;
+
+    private readonly List<RainDrop> _celDrops = [];
+    private readonly List<RainDrop> _celFalling = [];
+    private readonly List<BlockPixel> _neonPixels = [];
+    private readonly List<BlockPixel> _neonCrumbling = [];
+
     private IDWriteTextFormat? _fallbackFormat;
     private IDWriteTextFormat? _contextFormat;
 
@@ -86,13 +107,295 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle, IDisposable
             activeWord = line.Text.Trim();
         }
 
+        if (frame.VisualTheme == VisualTheme.Cel)
+        {
+            RenderCelMode(ctx, atlas, line, activeWord, w, h, cx, cy, driftX, driftY, sizeScale, dt, opacity);
+        }
+        else
+        {
+            RenderNeonMode(ctx, atlas, line, activeWord, w, h, cx, cy, driftX, driftY, sizeScale, dt, opacity);
+        }
+    }
+
+    private void RenderCelMode(
+        in D2DRenderContext ctx,
+        GlyphAtlas atlas,
+        LyricLine line,
+        string activeWord,
+        float w,
+        float h,
+        float cx,
+        float cy,
+        float driftX,
+        float driftY,
+        float sizeScale,
+        float dt,
+        float opacity)
+    {
         bool layoutChanged = Math.Abs(w - _cachedW) > 1f ||
                              Math.Abs(h - _cachedH) > 1f ||
                              Math.Abs(sizeScale - _cachedSizeScale) > 0.01f ||
-                             Math.Abs(frame.LyricVerticalPosition - _cachedVertPos) > 0.01f;
+                             Math.Abs(frameVert(ctx) - _cachedVertPos) > 0.01f ||
+                             _cachedTheme != VisualTheme.Cel;
 
-        bool isNewWord = frame.CurrentLineIndex != _cachedLineIdx ||
-                         frame.WordIndex != _cachedWordIdx ||
+        bool isNewWord = ctx.Frame.CurrentLineIndex != _cachedLineIdx ||
+                         ctx.Frame.WordIndex != _cachedWordIdx ||
+                         !string.Equals(activeWord, _cachedWord, StringComparison.Ordinal) ||
+                         layoutChanged;
+
+        string wordFamily = ctx.Fonts?.PickFamilyForText(activeWord, isDisplay: true) ?? BundledFonts.DisplayLatin;
+        float baseSize = Math.Clamp(h * 0.125f, 58f, 128f) * sizeScale;
+        float fitSize = string.IsNullOrEmpty(activeWord)
+            ? baseSize
+            : TextMotionHelper.FitFontSize(ctx, activeWord, wordFamily, baseSize, w * 0.78f, maxLines: 1);
+
+        using var wordFmt = ctx.Fonts is not null
+            ? ctx.Fonts.CreateFormat(wordFamily, fitSize, FontWeight.Bold, TextAlignment.Center, ParagraphAlignment.Center, WordWrapping.NoWrap)
+            : EnsureFallbackAndGet(ctx.DWrite, h);
+        bool ownsWordFmt = ctx.Fonts is not null;
+
+        float wordW = 240f;
+        float wordH = fitSize * 1.2f;
+        IDWriteTextLayout? wordLayout = null;
+        if (!string.IsNullOrEmpty(activeWord))
+        {
+            wordLayout = ctx.DWrite.CreateTextLayout(activeWord, wordFmt, w * 0.84f, fitSize * 1.8f);
+            wordW = Math.Max(100f, wordLayout.Metrics.WidthIncludingTrailingWhitespace);
+            wordH = Math.Max(fitSize * 0.95f, wordLayout.Metrics.Height);
+        }
+
+        try
+        {
+            if (isNewWord)
+            {
+                // Previous solid word breaks back into dim unshaded falling ASCII characters!
+                if (!layoutChanged && _celDrops.Count > 0)
+                {
+                    foreach (var d in _celDrops)
+                    {
+                        d.Age = 0f;
+                        d.SpawnX = d.TargetX;
+                        d.SpawnY = d.TargetY;
+                        d.FallSpeed = 140f + Random.Shared.NextSingle() * 210f;
+                        d.DriftX = (Random.Shared.NextSingle() - 0.5f) * 85f;
+                        if (_celFalling.Count < 160)
+                            _celFalling.Add(d);
+                    }
+                }
+                _celDrops.Clear();
+
+                _cachedLineIdx = ctx.Frame.CurrentLineIndex;
+                _cachedWordIdx = ctx.Frame.WordIndex;
+                _cachedWord = activeWord;
+                _cachedW = w;
+                _cachedH = h;
+                _cachedSizeScale = sizeScale;
+                _cachedVertPos = ctx.Frame.LyricVerticalPosition;
+                _cachedTheme = VisualTheme.Cel;
+
+                if (!string.IsNullOrEmpty(activeWord))
+                {
+                    int dropCount = Math.Clamp((int)(wordW / 15f), 20, 48);
+                    var rng = Random.Shared;
+                    for (int i = 0; i < dropCount; i++)
+                    {
+                        float tx = cx - wordW * 0.48f + (i / (float)Math.Max(1, dropCount - 1)) * wordW * 0.96f;
+                        float ty = cy + (rng.NextSingle() - 0.5f) * wordH * 0.72f;
+                        float ang = (float)(rng.NextDouble() * Math.PI * 2.0);
+                        float dist = 90f + rng.NextSingle() * 140f;
+                        _celDrops.Add(new RainDrop
+                        {
+                            TargetX = tx,
+                            TargetY = ty,
+                            SpawnX = tx + MathF.Cos(ang) * dist * 0.45f,
+                            SpawnY = ty - Math.Abs(MathF.Sin(ang) * dist) - 45f,
+                            Delay = rng.NextSingle() * 0.14f,
+                            FallSpeed = 120f + rng.NextSingle() * 180f,
+                            DriftX = (rng.NextSingle() - 0.5f) * 40f,
+                            Glyph = RainChars[rng.Next(RainChars.Length)]
+                        });
+                    }
+                }
+            }
+
+            // Song-time assembly phase: 0..0.34 rush in, 0.28..0.88 solid cel word, 0.88..1.0 break & fall!
+            float prog = line.Words is { Count: > 0 } && ctx.Frame.WordIndex >= 0
+                ? Math.Clamp(ctx.Frame.WordProgress, 0f, 1f)
+                : 0.55f;
+
+            float cw = atlas.CellWidth * 0.78f;
+            float ch = atlas.CellHeight * 0.78f;
+            var dimRainCol = new Color4(ctx.Frame.Color0.Rf * 0.72f, ctx.Frame.Color0.Gf * 0.72f, ctx.Frame.Color0.Bf * 0.72f, 0.34f * opacity);
+            int tick = (int)(ctx.Frame.ElapsedSeconds * 22.0);
+
+            // 1) Draw dim, unshaded rain characters (no outline, no shadow — only word & objects stand out!).
+            atlas.BeginBatch(ctx.Canvas, out var prevMode);
+            try
+            {
+                // Previous broken word falling down.
+                for (int i = _celFalling.Count - 1; i >= 0; i--)
+                {
+                    var d = _celFalling[i];
+                    d.Age += dt;
+                    d.SpawnY += d.FallSpeed * dt;
+                    d.SpawnX += d.DriftX * dt;
+                    d.FallSpeed += 380f * dt;
+
+                    float alpha = Math.Clamp(1f - d.Age / 0.75f, 0f, 0.38f) * opacity;
+                    if (alpha <= 0.015f || d.SpawnY > h + 24f)
+                    {
+                        _celFalling.RemoveAt(i);
+                        continue;
+                    }
+
+                    atlas.DrawChar(ctx.Canvas, d.Glyph, d.SpawnX, d.SpawnY, cw, ch,
+                        new Color4(dimRainCol.R, dimRainCol.G, dimRainCol.B, alpha));
+                }
+
+                // Incoming rush-in rain during assembly (or break-apart exit at end of word).
+                if (prog < 0.40f)
+                {
+                    foreach (var d in _celDrops)
+                    {
+                        float lt = Math.Clamp((prog - d.Delay) / 0.24f, 0f, 1f);
+                        float ease = 1f - MathF.Pow(1f - lt, 3f);
+                        float x = d.SpawnX + (d.TargetX - d.SpawnX) * ease + driftX;
+                        float y = d.SpawnY + (d.TargetY - d.SpawnY) * ease + driftY;
+                        char g = RainChars[Math.Abs(tick + (int)d.TargetX) % RainChars.Length];
+                        atlas.DrawChar(ctx.Canvas, g, x, y, cw, ch, dimRainCol);
+                    }
+                }
+                else if (prog > 0.84f)
+                {
+                    float ex = (prog - 0.84f) / 0.16f;
+                    foreach (var d in _celDrops)
+                    {
+                        float y = d.TargetY + driftY + ex * ex * (120f + d.FallSpeed * 0.35f);
+                        float x = d.TargetX + driftX + d.DriftX * ex * 0.9f;
+                        float alpha = (1f - ex) * 0.40f * opacity;
+                        if (alpha > 0.01f)
+                            atlas.DrawChar(ctx.Canvas, d.Glyph, x, y, cw, ch,
+                                new Color4(dimRainCol.R, dimRainCol.G, dimRainCol.B, alpha));
+                    }
+                }
+            }
+            finally
+            {
+                atlas.EndBatch(ctx.Canvas, prevMode);
+            }
+
+            // 2) Draw the SOLID 3-tone Cel-Shaded word (works for English, Telugu, Hindi, any DirectWrite script!).
+            if (wordLayout is not null && prog >= 0.22f && prog <= 0.93f)
+            {
+                float snapT = Math.Clamp((prog - 0.22f) / 0.24f, 0f, 1f);
+                float exitFade = prog > 0.82f ? Math.Clamp((0.93f - prog) / 0.11f, 0f, 1f) : 1f;
+                float wordAlpha = opacity * exitFade;
+
+                if (wordAlpha > 0.01f)
+                {
+                    var (sx, sy) = TextMotionHelper.CelSquashStretch(snapT);
+                    var (hi, mid, shade, ink, rim) = TextMotionHelper.ComputeCelTones(ctx.Frame.Color0, ctx.Frame.Color1);
+
+                    float drawCx = cx + driftX;
+                    float drawCy = cy + driftY;
+                    float boxW = w * 0.84f;
+                    float boxH = fitSize * 1.8f;
+                    var origin = new Vector2(drawCx - boxW * 0.5f, drawCy - boxH * 0.5f);
+
+                    var saved = ctx.Canvas.Transform;
+                    ctx.Canvas.Transform = Matrix3x2.CreateScale(sx, sy, new Vector2(drawCx, drawCy)) * saved;
+                    try
+                    {
+                        using var shadowBrush = ctx.Canvas.CreateSolidColorBrush(new Color4(ink.Rf, ink.Gf, ink.Bf, 0.92f * wordAlpha));
+                        using var rimBrush = ctx.Canvas.CreateSolidColorBrush(new Color4(rim.Rf, rim.Gf, rim.Bf, 0.92f * wordAlpha));
+                        using var inkBrush = ctx.Canvas.CreateSolidColorBrush(new Color4(ink.Rf, ink.Gf, ink.Bf, wordAlpha));
+                        using var hiBrush = ctx.Canvas.CreateSolidColorBrush(new Color4(hi.Rf, hi.Gf, hi.Bf, wordAlpha));
+                        using var midBrush = ctx.Canvas.CreateSolidColorBrush(new Color4(mid.Rf, mid.Gf, mid.Bf, wordAlpha));
+                        using var shadeBrush = ctx.Canvas.CreateSolidColorBrush(new Color4(shade.Rf, shade.Gf, shade.Bf, wordAlpha));
+
+                        // Chunky 3D solid offset shadow (down and right, hard edge).
+                        ctx.Canvas.DrawTextLayout(origin + new Vector2(7f, 7f), wordLayout, shadowBrush, DrawTextOptions.None);
+                        ctx.Canvas.DrawTextLayout(origin + new Vector2(5f, 5f), wordLayout, shadowBrush, DrawTextOptions.None);
+
+                        // Thin light rim outside the thick dark outline so word reads clearly on dark wallpapers.
+                        const float rimR = 6.2f;
+                        ctx.Canvas.DrawTextLayout(origin + new Vector2(-rimR, 0), wordLayout, rimBrush, DrawTextOptions.None);
+                        ctx.Canvas.DrawTextLayout(origin + new Vector2(rimR, 0), wordLayout, rimBrush, DrawTextOptions.None);
+                        ctx.Canvas.DrawTextLayout(origin + new Vector2(0, -rimR), wordLayout, rimBrush, DrawTextOptions.None);
+                        ctx.Canvas.DrawTextLayout(origin + new Vector2(0, rimR), wordLayout, rimBrush, DrawTextOptions.None);
+                        ctx.Canvas.DrawTextLayout(origin + new Vector2(-rimR * 0.72f, -rimR * 0.72f), wordLayout, rimBrush, DrawTextOptions.None);
+                        ctx.Canvas.DrawTextLayout(origin + new Vector2(rimR * 0.72f, -rimR * 0.72f), wordLayout, rimBrush, DrawTextOptions.None);
+                        ctx.Canvas.DrawTextLayout(origin + new Vector2(-rimR * 0.72f, rimR * 0.72f), wordLayout, rimBrush, DrawTextOptions.None);
+                        ctx.Canvas.DrawTextLayout(origin + new Vector2(rimR * 0.72f, rimR * 0.72f), wordLayout, rimBrush, DrawTextOptions.None);
+
+                        // Thick dark ink outline around the whole shaped word.
+                        const float inkR = 4.2f;
+                        ctx.Canvas.DrawTextLayout(origin + new Vector2(-inkR, 0), wordLayout, inkBrush, DrawTextOptions.None);
+                        ctx.Canvas.DrawTextLayout(origin + new Vector2(inkR, 0), wordLayout, inkBrush, DrawTextOptions.None);
+                        ctx.Canvas.DrawTextLayout(origin + new Vector2(0, -inkR), wordLayout, inkBrush, DrawTextOptions.None);
+                        ctx.Canvas.DrawTextLayout(origin + new Vector2(0, inkR), wordLayout, inkBrush, DrawTextOptions.None);
+                        ctx.Canvas.DrawTextLayout(origin + new Vector2(-inkR * 0.72f, -inkR * 0.72f), wordLayout, inkBrush, DrawTextOptions.None);
+                        ctx.Canvas.DrawTextLayout(origin + new Vector2(inkR * 0.72f, -inkR * 0.72f), wordLayout, inkBrush, DrawTextOptions.None);
+                        ctx.Canvas.DrawTextLayout(origin + new Vector2(-inkR * 0.72f, inkR * 0.72f), wordLayout, inkBrush, DrawTextOptions.None);
+                        ctx.Canvas.DrawTextLayout(origin + new Vector2(inkR * 0.72f, inkR * 0.72f), wordLayout, inkBrush, DrawTextOptions.None);
+
+                        // 3 flat hard-edged tones (highlight top, base middle, shade bottom) — NO gradients, NO blur!
+                        float topBand = drawCy - wordH * 0.14f;
+                        float botBand = drawCy + wordH * 0.16f;
+
+                        ctx.Canvas.PushAxisAlignedClip(new Rect(drawCx - boxW * 0.5f, origin.Y, boxW, Math.Max(1f, topBand - origin.Y)), AntialiasMode.Aliased);
+                        ctx.Canvas.DrawTextLayout(origin, wordLayout, hiBrush, DrawTextOptions.None);
+                        ctx.Canvas.PopAxisAlignedClip();
+
+                        ctx.Canvas.PushAxisAlignedClip(new Rect(drawCx - boxW * 0.5f, topBand, boxW, Math.Max(1f, botBand - topBand)), AntialiasMode.Aliased);
+                        ctx.Canvas.DrawTextLayout(origin, wordLayout, midBrush, DrawTextOptions.None);
+                        ctx.Canvas.PopAxisAlignedClip();
+
+                        ctx.Canvas.PushAxisAlignedClip(new Rect(drawCx - boxW * 0.5f, botBand, boxW, Math.Max(1f, origin.Y + boxH - botBand)), AntialiasMode.Aliased);
+                        ctx.Canvas.DrawTextLayout(origin, wordLayout, shadeBrush, DrawTextOptions.None);
+                        ctx.Canvas.PopAxisAlignedClip();
+                    }
+                    finally
+                    {
+                        ctx.Canvas.Transform = saved;
+                    }
+                }
+            }
+
+            // 3) Subtle context full-line caption underneath.
+            DrawContextLine(ctx, line.Text, w, h, cx, cy, driftX, driftY, sizeScale, opacity, isCel: true);
+        }
+        finally
+        {
+            wordLayout?.Dispose();
+            if (ownsWordFmt)
+                wordFmt.Dispose();
+        }
+    }
+
+    private void RenderNeonMode(
+        in D2DRenderContext ctx,
+        GlyphAtlas atlas,
+        LyricLine line,
+        string activeWord,
+        float w,
+        float h,
+        float cx,
+        float cy,
+        float driftX,
+        float driftY,
+        float sizeScale,
+        float dt,
+        float opacity)
+    {
+        bool layoutChanged = Math.Abs(w - _cachedW) > 1f ||
+                             Math.Abs(h - _cachedH) > 1f ||
+                             Math.Abs(sizeScale - _cachedSizeScale) > 0.01f ||
+                             Math.Abs(ctx.Frame.LyricVerticalPosition - _cachedVertPos) > 0.01f ||
+                             _cachedTheme != VisualTheme.Neon;
+
+        bool isNewWord = ctx.Frame.CurrentLineIndex != _cachedLineIdx ||
+                         ctx.Frame.WordIndex != _cachedWordIdx ||
                          !string.Equals(activeWord, _cachedWord, StringComparison.Ordinal) ||
                          layoutChanged;
 
@@ -100,40 +403,34 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle, IDisposable
         {
             if (!layoutChanged)
             {
-                foreach (var p in _pixels)
+                foreach (var p in _neonPixels)
                 {
                     p.Age = 0f;
-                    if (_crumbling.Count < 420)
-                        _crumbling.Add(p);
+                    if (_neonCrumbling.Count < 420)
+                        _neonCrumbling.Add(p);
                 }
             }
-            _pixels.Clear();
+            _neonPixels.Clear();
 
-            _cachedLineIdx = frame.CurrentLineIndex;
-            _cachedWordIdx = frame.WordIndex;
+            _cachedLineIdx = ctx.Frame.CurrentLineIndex;
+            _cachedWordIdx = ctx.Frame.WordIndex;
             _cachedWord = activeWord;
             _cachedW = w;
             _cachedH = h;
             _cachedSizeScale = sizeScale;
-            _cachedVertPos = frame.LyricVerticalPosition;
+            _cachedVertPos = ctx.Frame.LyricVerticalPosition;
+            _cachedTheme = VisualTheme.Neon;
 
             if (activeWord.Length > 0 && IsAsciiOnly(activeWord))
-                BuildBlockPixels(activeWord, w, cx, cy, sizeScale, atlas);
+                BuildNeonBlockPixels(activeWord, w, cx, cy, sizeScale, atlas);
         }
 
-        // Crisp cel-shaded palette bands: lit top highlight, vibrant midtone, deeper cel shadow band.
-        var celHighlight = RgbColor.Lerp(frame.Color0, RgbColor.White, 0.72f);
-        var celMid = RgbColor.Lerp(frame.Color0, RgbColor.White, 0.16f);
-        var celShadow = RgbColor.Lerp(frame.Color0, frame.Color1, 0.55f);
-        var inkBlack = new Color4(0.02f, 0.02f, 0.04f, 0.94f * opacity);
-
-        // Advance and draw crumbling + active cel-shaded block letters in one atlas batch.
         atlas.BeginBatch(ctx.Canvas, out var prevMode);
         try
         {
-            for (int i = _crumbling.Count - 1; i >= 0; i--)
+            for (int i = _neonCrumbling.Count - 1; i >= 0; i--)
             {
-                var p = _crumbling[i];
+                var p = _neonCrumbling[i];
                 p.Age += dt;
                 p.TargetY += p.CrumbleSpeed * dt;
                 p.TargetX += p.DriftX * dt;
@@ -142,25 +439,22 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle, IDisposable
                 float alpha = Math.Clamp(1f - p.Age / 0.85f, 0f, 0.72f) * opacity;
                 if (alpha <= 0.02f || p.TargetY > h + 30f)
                 {
-                    _crumbling.RemoveAt(i);
+                    _neonCrumbling.RemoveAt(i);
                     continue;
                 }
 
-                // Faint hard ink echo + crumbling glyph.
-                atlas.DrawChar(ctx.Canvas, p.Glyph, p.TargetX + 2f, p.TargetY + 2f, p.CellW, p.CellH,
-                    new Color4(0f, 0f, 0f, alpha * 0.65f));
                 atlas.DrawChar(ctx.Canvas, p.Glyph, p.TargetX, p.TargetY, p.CellW, p.CellH,
-                    new Color4(frame.Color1.Rf, frame.Color1.Gf, frame.Color1.Bf, alpha));
+                    new Color4(ctx.Frame.Color1.Rf, ctx.Frame.Color1.Gf, ctx.Frame.Color1.Bf, alpha));
             }
 
-            if (_pixels.Count > 0)
+            if (_neonPixels.Count > 0)
             {
-                float prog = line.Words is { Count: > 0 } && frame.WordIndex >= 0
-                    ? Math.Clamp(frame.WordProgress, 0f, 1f)
+                float prog = line.Words is { Count: > 0 } && ctx.Frame.WordIndex >= 0
+                    ? Math.Clamp(ctx.Frame.WordProgress, 0f, 1f)
                     : 1f;
+                int rainTick = (int)(ctx.Frame.ElapsedSeconds * 20.0);
 
-                int rainTick = (int)(frame.ElapsedSeconds * 20.0);
-                foreach (var p in _pixels)
+                foreach (var p in _neonPixels)
                 {
                     float localT = Math.Clamp((prog - p.DelayFraction) / 0.34f, 0f, 1f);
                     float ease = 1f - MathF.Pow(1f - localT, 3f);
@@ -168,27 +462,10 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle, IDisposable
                     float fy = p.TargetY - (1f - ease) * p.SpawnOffsetY + driftY;
                     bool locked = localT >= 0.96f;
 
-                    int glyphIdx = Math.Abs(rainTick + (int)p.TargetX) % RainChars.Length;
-                    char glyph = locked ? p.Glyph : RainChars[glyphIdx];
-
-                    // Hard cel-shaded ink silhouette (offset hard edge — zero blur, instant contrast!).
-                    float drop = locked ? Math.Max(2.2f, p.CellW * 0.14f) : 1.6f;
-                    var outCol = locked ? inkBlack : new Color4(0.02f, 0.02f, 0.04f, 0.62f * opacity);
-                    atlas.DrawChar(ctx.Canvas, glyph, fx + drop, fy + drop, p.CellW, p.CellH, outCol);
-                    if (locked)
-                    {
-                        atlas.DrawChar(ctx.Canvas, glyph, fx - 1.2f, fy, p.CellW, p.CellH, outCol);
-                        atlas.DrawChar(ctx.Canvas, glyph, fx + 1.2f, fy, p.CellW, p.CellH, outCol);
-                        atlas.DrawChar(ctx.Canvas, glyph, fx, fy - 1.2f, p.CellW, p.CellH, outCol);
-                    }
-
-                    // Stepped 3-band cel color across letter rows (top lit, middle base, bottom shadow).
-                    var col = !locked
-                        ? frame.Color0
-                        : (p.Row <= 1 ? celHighlight : (p.Row <= 4 ? celMid : celShadow));
-                    float alpha = (locked ? 1.0f : (0.44f + 0.56f * ease)) * opacity;
-                    atlas.DrawChar(ctx.Canvas, glyph, fx, fy, p.CellW, p.CellH,
-                        new Color4(col.Rf, col.Gf, col.Bf, alpha));
+                    char glyph = locked ? p.Glyph : RainChars[Math.Abs(rainTick + (int)p.TargetX) % RainChars.Length];
+                    var col = locked ? RgbColor.Lerp(ctx.Frame.Color0, RgbColor.White, 0.56f) : ctx.Frame.Color0;
+                    float alpha = (locked ? 0.98f : (0.38f + 0.58f * ease)) * opacity;
+                    atlas.DrawChar(ctx.Canvas, glyph, fx, fy, p.CellW, p.CellH, new Color4(col.Rf, col.Gf, col.Bf, alpha));
                 }
             }
         }
@@ -197,29 +474,8 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle, IDisposable
             atlas.EndBatch(ctx.Canvas, prevMode);
         }
 
-        // Crisp full-line context caption underneath with cel-shaded hard ink shadow.
-        EnsureFallbackFormats(ctx.DWrite, h);
-        {
-            string ctxFam = ctx.Fonts?.PickFamilyForText(line.Text, isDisplay: false) ?? BundledFonts.AsciiMono;
-            float ctxSize = Math.Clamp(h * 0.032f, 18f, 28f) * Math.Clamp(sizeScale * 0.90f, 0.7f, 1.35f);
-            IDWriteTextFormat? ownedCtx = ctx.Fonts?.CreateFormat(ctxFam, ctxSize, FontWeight.Medium, TextAlignment.Center, ParagraphAlignment.Near, WordWrapping.Wrap);
-            try
-            {
-                var fmt = ownedCtx ?? _contextFormat!;
-                float ctxY = Math.Min(h - 96f, cy + h * 0.16f + driftY * 0.4f);
-                var rect = new Rect(cx - w * 0.40f + driftX * 0.4f, ctxY, w * 0.80f, 88f);
-                using var ink = ctx.Canvas.CreateSolidColorBrush(new Color4(0.02f, 0.02f, 0.04f, 0.90f * opacity));
-                using var brush = ctx.Canvas.CreateSolidColorBrush(new Color4(1f, 1f, 1f, 0.82f * opacity));
-                ctx.Canvas.DrawText(line.Text, fmt, new Rect(rect.X + 2f, rect.Y + 2f, rect.Width, rect.Height), ink);
-                ctx.Canvas.DrawText(line.Text, fmt, rect, brush);
-            }
-            finally
-            {
-                ownedCtx?.Dispose();
-            }
-        }
+        DrawContextLine(ctx, line.Text, w, h, cx, cy, driftX, driftY, sizeScale, opacity, isCel: false);
 
-        // Non-ASCII (Telugu/Hindi) active word with crisp cel-shaded hard ink outline (no box/brackets).
         if (activeWord.Length > 0 && !IsAsciiOnly(activeWord))
         {
             string fbFam = ctx.Fonts?.PickFamilyForText(activeWord, isDisplay: true) ?? BundledFonts.TeluguDisplay;
@@ -227,18 +483,13 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle, IDisposable
             IDWriteTextFormat? ownedFb = ctx.Fonts?.CreateFormat(fbFam, fbSize, FontWeight.Normal, TextAlignment.Center, ParagraphAlignment.Center, WordWrapping.NoWrap);
             try
             {
-                var fmt = ownedFb ?? _fallbackFormat!;
+                var fmt = ownedFb ?? EnsureFallbackAndGet(ctx.DWrite, h);
                 var rect = new Rect(cx - w * 0.42f + driftX, cy - fbSize * 0.90f + driftY, w * 0.84f, fbSize * 1.80f);
-                using var ink = ctx.Canvas.CreateSolidColorBrush(inkBlack);
-                using var shade = ctx.Canvas.CreateSolidColorBrush(new Color4(celShadow.Rf, celShadow.Gf, celShadow.Bf, 0.92f * opacity));
-                using var brush = ctx.Canvas.CreateSolidColorBrush(new Color4(celHighlight.Rf, celHighlight.Gf, celHighlight.Bf, opacity));
-
-                // Hard cel-shaded outline + offset shadow band.
-                ctx.Canvas.DrawText(activeWord, fmt, new Rect(rect.X - 2.5f, rect.Y, rect.Width, rect.Height), ink);
-                ctx.Canvas.DrawText(activeWord, fmt, new Rect(rect.X + 2.5f, rect.Y, rect.Width, rect.Height), ink);
-                ctx.Canvas.DrawText(activeWord, fmt, new Rect(rect.X, rect.Y - 2.5f, rect.Width, rect.Height), ink);
-                ctx.Canvas.DrawText(activeWord, fmt, new Rect(rect.X + 4.5f, rect.Y + 4.5f, rect.Width, rect.Height), ink);
-                ctx.Canvas.DrawText(activeWord, fmt, new Rect(rect.X + 2f, rect.Y + 2f, rect.Width, rect.Height), shade);
+                var c = RgbColor.Lerp(ctx.Frame.Color0, RgbColor.White, 0.48f);
+                using var glow = ctx.Canvas.CreateSolidColorBrush(new Color4(ctx.Frame.Color0.Rf, ctx.Frame.Color0.Gf, ctx.Frame.Color0.Bf, 0.40f * opacity));
+                using var brush = ctx.Canvas.CreateSolidColorBrush(new Color4(c.Rf, c.Gf, c.Bf, 0.98f * opacity));
+                ctx.Canvas.DrawText(activeWord, fmt, new Rect(rect.X - 2f, rect.Y, rect.Width, rect.Height), glow);
+                ctx.Canvas.DrawText(activeWord, fmt, new Rect(rect.X + 2f, rect.Y, rect.Width, rect.Height), glow);
                 ctx.Canvas.DrawText(activeWord, fmt, rect, brush);
             }
             finally
@@ -248,11 +499,32 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle, IDisposable
         }
     }
 
-    private void BuildBlockPixels(string word, float viewportW, float cx, float cy, float sizeScale, GlyphAtlas atlas)
+    private void DrawContextLine(in D2DRenderContext ctx, string text, float w, float h, float cx, float cy, float driftX, float driftY, float sizeScale, float opacity, bool isCel)
+    {
+        EnsureFallbackFormats(ctx.DWrite, h);
+        string ctxFam = ctx.Fonts?.PickFamilyForText(text, isDisplay: false) ?? BundledFonts.AsciiMono;
+        float ctxSize = Math.Clamp(h * 0.032f, 18f, 28f) * Math.Clamp(sizeScale * 0.90f, 0.7f, 1.35f);
+        IDWriteTextFormat? ownedCtx = ctx.Fonts?.CreateFormat(ctxFam, ctxSize, FontWeight.Medium, TextAlignment.Center, ParagraphAlignment.Near, WordWrapping.Wrap);
+        try
+        {
+            var fmt = ownedCtx ?? _contextFormat!;
+            float ctxY = Math.Min(h - 96f, cy + h * 0.16f + driftY * 0.4f);
+            var rect = new Rect(cx - w * 0.40f + driftX * 0.4f, ctxY, w * 0.80f, 88f);
+            using var shadow = ctx.Canvas.CreateSolidColorBrush(new Color4(0.02f, 0.02f, 0.04f, (isCel ? 0.90f : 0.60f) * opacity));
+            using var brush = ctx.Canvas.CreateSolidColorBrush(new Color4(1f, 1f, 1f, (isCel ? 0.76f : 0.72f) * opacity));
+            ctx.Canvas.DrawText(text, fmt, new Rect(rect.X + 2f, rect.Y + 2f, rect.Width, rect.Height), shadow);
+            ctx.Canvas.DrawText(text, fmt, rect, brush);
+        }
+        finally
+        {
+            ownedCtx?.Dispose();
+        }
+    }
+
+    private void BuildNeonBlockPixels(string word, float viewportW, float cx, float cy, float sizeScale, GlyphAtlas atlas)
     {
         string upper = word.ToUpperInvariant();
-        if (upper.Length > 14)
-            upper = upper[..14];
+        if (upper.Length > 14) upper = upper[..14];
 
         float baseCellW = atlas.CellWidth * 0.82f;
         float baseCellH = atlas.CellHeight * 0.82f;
@@ -261,13 +533,9 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle, IDisposable
         float rawTotalW = upper.Length * (6f * rawStepX) - rawStepX;
 
         float maxW = viewportW * 0.82f;
-        float fit = rawTotalW > maxW
-            ? maxW / rawTotalW
-            : Math.Min(1.75f, (maxW * 0.72f) / Math.Max(1f, rawTotalW));
+        float fit = rawTotalW > maxW ? maxW / rawTotalW : Math.Min(1.75f, (maxW * 0.72f) / Math.Max(1f, rawTotalW));
         float scale = fit * sizeScale;
-
-        if (rawTotalW * scale > maxW)
-            scale = maxW / rawTotalW;
+        if (rawTotalW * scale > maxW) scale = maxW / rawTotalW;
 
         float stepX = rawStepX * scale;
         float stepY = rawStepY * scale;
@@ -275,7 +543,6 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle, IDisposable
         float drawH = baseCellH * scale;
         float glyphW = 6f * stepX;
         float totalW = upper.Length * glyphW - stepX;
-
         float startX = cx - totalW * 0.5f;
         float startY = cy - (7f * stepY) * 0.5f;
         var rng = Random.Shared;
@@ -285,16 +552,13 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle, IDisposable
             byte[] rows = GetGlyphRows(upper[ci]);
             float gx = startX + ci * glyphW;
             float charBias = upper.Length > 1 ? (ci / (float)(upper.Length - 1)) * 0.34f : 0f;
-
             for (int r = 0; r < rows.Length; r++)
             {
                 byte bits = rows[r];
                 for (int c = 0; c < 5; c++)
                 {
-                    if ((bits & (1 << (4 - c))) == 0)
-                        continue;
-
-                    _pixels.Add(new BlockPixel
+                    if ((bits & (1 << (4 - c))) == 0) continue;
+                    _neonPixels.Add(new BlockPixel
                     {
                         TargetX = gx + c * stepX,
                         TargetY = startY + r * stepY,
@@ -312,11 +576,19 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle, IDisposable
         }
     }
 
+    private static float frameVert(in D2DRenderContext ctx) => ctx.Frame.LyricVerticalPosition;
+
+    private IDWriteTextFormat EnsureFallbackAndGet(IDWriteFactory dwrite, float h)
+    {
+        EnsureFallbackFormats(dwrite, h);
+        return _fallbackFormat!;
+    }
+
     private void EnsureFallbackFormats(IDWriteFactory dwrite, float h)
     {
         if (_fallbackFormat is null)
         {
-            _fallbackFormat = dwrite.CreateTextFormat("Segoe UI", null, FontWeight.Bold, FontStyle.Normal, FontStretch.Normal, Math.Clamp(h * 0.088f, 44f, 88f), "");
+            _fallbackFormat = dwrite.CreateTextFormat("Segoe UI", null, FontWeight.Bold, FontStyle.Normal, FontStretch.Normal, Math.Clamp(h * 0.105f, 48f, 110f), "");
             _fallbackFormat.TextAlignment = TextAlignment.Center;
             _fallbackFormat.ParagraphAlignment = ParagraphAlignment.Center;
         }

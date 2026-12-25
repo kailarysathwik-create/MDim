@@ -16,6 +16,12 @@ public enum MotionIntensity
     Lively
 }
 
+public enum VisualTheme
+{
+    Neon,
+    Cel
+}
+
 public interface IStylePlugin
 {
     string Id { get; }
@@ -70,7 +76,8 @@ public readonly record struct StyleFrameContext(
     float LyricSizeScale = 1f,
     MotionIntensity MotionIntensity = MotionIntensity.Calm,
     float SongTempoFactor = 1f,
-    float LyricOpacity = 1f);
+    float LyricOpacity = 1f,
+    VisualTheme VisualTheme = VisualTheme.Cel);
 
 /// <summary>
 /// Registry for light and lyric style plugins so the renderer never switches on style names.

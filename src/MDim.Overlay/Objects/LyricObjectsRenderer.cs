@@ -149,7 +149,9 @@ public sealed class LyricObjectsRenderer
                     zoneRadius = Math.Min(w, h) * 0.14f;
                 }
 
-                if (mode == LyricObjectRenderMode.Ascii && ctx.Atlas is { IsReady: true })
+                if (frame.VisualTheme == VisualTheme.Cel)
+                    DrawCelObject(ctx.Canvas, fx, zoneCenterX, zoneCenterY, zoneRadius, t, fade, frame);
+                else if (mode == LyricObjectRenderMode.Ascii && ctx.Atlas is { IsReady: true })
                     DrawAsciiObject(ctx.Canvas, ctx.Atlas, fx, zoneCenterX, zoneCenterY, zoneRadius, t, fade, frame);
                 else
                     DrawNeonObject(ctx.Canvas, fx, zoneCenterX, zoneCenterY, zoneRadius, t, fade, frame);
@@ -227,7 +229,21 @@ public sealed class LyricObjectsRenderer
             };
             float alpha = Math.Clamp(p.Alpha * intensity * (0.6f + ctx.Frame.BassLevel * 0.5f), 0f, 0.75f);
 
-            if (mode == LyricObjectRenderMode.Ascii && ctx.Atlas is { IsReady: true })
+            if (ctx.Frame.VisualTheme == VisualTheme.Cel)
+            {
+                float r = p.Size * beatBoost * drawScale * 1.15f;
+                var (hi, mid, _, ink, rim) = TextMotionHelper.ComputeCelTones(ctx.Frame.Color0, ctx.Frame.Color1);
+                _particleBrush ??= ctx.Canvas.CreateSolidColorBrush(new Color4(1f, 1f, 1f, 1f));
+                _particleBrush.Color = new Color4(ink.Rf, ink.Gf, ink.Bf, alpha * 0.90f);
+                ctx.Canvas.FillEllipse(new Ellipse(new Vector2(p.X + 2f, p.Y + 2f), r + 1.5f, r + 1.5f), _particleBrush);
+                _particleBrush.Color = new Color4(rim.Rf, rim.Gf, rim.Bf, alpha * 0.72f);
+                ctx.Canvas.FillEllipse(new Ellipse(new Vector2(p.X, p.Y), r + 2.2f, r + 2.2f), _particleBrush);
+                _particleBrush.Color = new Color4(ink.Rf, ink.Gf, ink.Bf, alpha);
+                ctx.Canvas.FillEllipse(new Ellipse(new Vector2(p.X, p.Y), r + 1.2f, r + 1.2f), _particleBrush);
+                _particleBrush.Color = new Color4((p.ColorIndex == 0 ? hi : mid).Rf, (p.ColorIndex == 0 ? hi : mid).Gf, (p.ColorIndex == 0 ? hi : mid).Bf, alpha);
+                ctx.Canvas.FillEllipse(new Ellipse(new Vector2(p.X, p.Y), r, r), _particleBrush);
+            }
+            else if (mode == LyricObjectRenderMode.Ascii && ctx.Atlas is { IsReady: true })
             {
                 ctx.Atlas.BeginBatch(ctx.Canvas, out var prev);
                 ctx.Atlas.DrawChar(ctx.Canvas, ctx.Frame.BeatTriggered ? '*' : '.', p.X, p.Y,
@@ -242,6 +258,135 @@ public sealed class LyricObjectsRenderer
                 _particleBrush.Color = new Color4(col.Rf, col.Gf, col.Bf, alpha);
                 ctx.Canvas.FillEllipse(new Ellipse(new Vector2(p.X, p.Y), r, r), _particleBrush);
             }
+        }
+    }
+
+    private static void DrawCelObject(
+        ID2D1DeviceContext canvas,
+        ActiveObjectEffect fx,
+        float cx,
+        float cy,
+        float radius,
+        float t,
+        float fade,
+        in StyleFrameContext frame)
+    {
+        var (hi, mid, shade, ink, rim) = TextMotionHelper.ComputeCelTones(
+            fx.PlaceRight ? frame.Color1 : frame.Color0,
+            fx.PlaceRight ? frame.Color0 : frame.Color1);
+
+        using var shadowBrush = canvas.CreateSolidColorBrush(new Color4(ink.Rf, ink.Gf, ink.Bf, 0.88f * fade));
+        using var rimBrush = canvas.CreateSolidColorBrush(new Color4(rim.Rf, rim.Gf, rim.Bf, 0.90f * fade));
+        using var inkBrush = canvas.CreateSolidColorBrush(new Color4(ink.Rf, ink.Gf, ink.Bf, fade));
+        using var hiBrush = canvas.CreateSolidColorBrush(new Color4(hi.Rf, hi.Gf, hi.Bf, fade));
+        using var midBrush = canvas.CreateSolidColorBrush(new Color4(mid.Rf, mid.Gf, mid.Bf, fade));
+        using var shadeBrush = canvas.CreateSolidColorBrush(new Color4(shade.Rf, shade.Gf, shade.Bf, fade));
+
+        void CelLine(Vector2 a, Vector2 b, float thick)
+        {
+            canvas.DrawLine(a + new Vector2(3.5f, 3.5f), b + new Vector2(3.5f, 3.5f), shadowBrush, thick + 3.5f);
+            canvas.DrawLine(a, b, rimBrush, thick + 6.5f);
+            canvas.DrawLine(a, b, inkBrush, thick + 4.0f);
+            canvas.DrawLine(a, b, midBrush, thick);
+            canvas.DrawLine(a, new Vector2((a.X + b.X) * 0.5f, (a.Y + b.Y) * 0.5f), hiBrush, thick * 0.65f);
+        }
+
+        void CelDisc(float x, float y, float r)
+        {
+            canvas.FillEllipse(new Ellipse(new Vector2(x + 3.5f, y + 3.5f), r + 2f, r + 2f), shadowBrush);
+            canvas.FillEllipse(new Ellipse(new Vector2(x, y), r + 4.2f, r + 4.2f), rimBrush);
+            canvas.FillEllipse(new Ellipse(new Vector2(x, y), r + 2.6f, r + 2.6f), inkBrush);
+            canvas.FillEllipse(new Ellipse(new Vector2(x, y), r, r), shadeBrush);
+            canvas.FillEllipse(new Ellipse(new Vector2(x - r * 0.14f, y - r * 0.14f), r * 0.80f, r * 0.80f), midBrush);
+            canvas.FillEllipse(new Ellipse(new Vector2(x - r * 0.28f, y - r * 0.30f), r * 0.42f, r * 0.42f), hiBrush);
+        }
+
+        switch (fx.Category)
+        {
+            case "rain":
+                for (int i = 0; i < 10; i++)
+                {
+                    float rx = cx + (((fx.Seed + i * 37) % 100) / 100f - 0.5f) * radius * 2.0f;
+                    float cycle = (t * 2.2f + i * 0.19f) % 1f;
+                    float ry = cy - radius + cycle * radius * 2.1f;
+                    CelLine(new(rx, ry), new(rx - 4f, ry + 18f), 3.6f);
+                }
+                break;
+
+            case "heart":
+                for (int i = 0; i < 3; i++)
+                {
+                    float local = Math.Clamp(t * 1.2f - i * 0.15f, 0f, 1f);
+                    float hx = cx + (i - 1) * radius * 0.45f + MathF.Sin(local * 5f + i) * 10f;
+                    float hy = cy + radius * 0.45f - local * radius * 1.35f;
+                    float hs = (18f + i * 4f) * (0.85f + 0.18f * frame.BassLevel);
+                    const int segs = 16;
+                    for (int s = 0; s < segs; s++)
+                    {
+                        float a0 = (s / (float)segs) * MathF.PI * 2f;
+                        float a1 = ((s + 1) / (float)segs) * MathF.PI * 2f;
+                        static Vector2 HP(float a, float cx0, float cy0, float k) =>
+                            new(cx0 + MathF.Pow(MathF.Sin(a), 3f) * k,
+                                cy0 - (13f * MathF.Cos(a) - 5f * MathF.Cos(2f * a) - 2f * MathF.Cos(3f * a) - MathF.Cos(4f * a)) * (k / 16f));
+                        CelLine(HP(a0, hx, hy, hs), HP(a1, hx, hy, hs), 3.2f);
+                    }
+                }
+                break;
+
+            case "moon":
+                CelDisc(cx, cy, radius * 0.46f);
+                break;
+
+            case "star":
+                for (int i = 0; i < 6; i++)
+                {
+                    float sx = cx + (((fx.Seed + i * 53) % 100) / 100f - 0.5f) * radius * 1.9f;
+                    float sy = cy + (((fx.Seed + i * 29) % 100) / 100f - 0.5f) * radius * 1.5f;
+                    float sr = 12f * (0.55f + 0.45f * MathF.Abs(MathF.Sin(t * 7f + i * 1.2f)));
+                    CelLine(new(sx - sr, sy), new(sx + sr, sy), 3.2f);
+                    CelLine(new(sx, sy - sr), new(sx, sy + sr), 3.2f);
+                }
+                break;
+
+            case "fire":
+                for (int i = 0; i < 9; i++)
+                {
+                    float cycle = (t * 2.0f + i * 0.14f) % 1f;
+                    float ex = cx + MathF.Sin(cycle * 7f + i) * radius * 0.5f;
+                    float ey = cy + radius * 0.7f - cycle * radius * 1.9f;
+                    CelDisc(ex, ey, 5.5f + (1f - cycle) * 6f);
+                }
+                break;
+
+            case "night":
+                for (int i = 0; i < 7; i++)
+                {
+                    float fxX = cx + MathF.Sin(t * 2.1f + i * 1.7f) * radius * 0.85f;
+                    float fxY = cy + MathF.Cos(t * 1.8f + i * 2.3f) * radius * 0.72f;
+                    CelDisc(fxX, fxY, 5.5f + 3f * MathF.Abs(MathF.Sin(t * 5f + i)));
+                }
+                break;
+
+            case "bird":
+                for (int i = 0; i < 3; i++)
+                {
+                    float dir = fx.PlaceRight ? -1f : 1f;
+                    float bx = cx + dir * (t * 1.5f - 0.75f) * radius * 2.2f + (i - 1) * 34f;
+                    float by = cy + (i - 1) * 20f + MathF.Sin(t * 8f + i) * 8f;
+                    float flap = MathF.Sin(t * 14f + i * 1.4f) * 9f;
+                    CelLine(new(bx - 16f, by - flap), new(bx, by), 3.2f);
+                    CelLine(new(bx, by), new(bx + 16f, by - flap), 3.2f);
+                }
+                break;
+
+            case "flower":
+                for (int i = 0; i < 7; i++)
+                {
+                    float px = cx + (((fx.Seed + i * 41) % 100) / 100f - 0.5f) * radius * 1.9f + MathF.Sin(t * 4f + i) * 20f;
+                    float py = cy - radius * 0.5f + ((t + i * 0.16f) % 1f) * radius * 1.8f;
+                    CelDisc(px, py, 8f);
+                }
+                break;
         }
     }
 

@@ -74,6 +74,7 @@ public sealed class OverlayRenderer : IDisposable
         registry.Register(new FlowLightStyle());
         registry.Register(new AsciiEdgeLightStyle());
         registry.Register(new PulseLightStyle());
+        registry.Register(new RippleLightStyle());
         registry.Register(new StillLightStyle());
         registry.Register(new BigLineLyricStyle());
         return registry;

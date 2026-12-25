@@ -1,30 +1,35 @@
 :root {
-  --bg-void: #05050a;
-  --bg-elevated: #0e0d18;
-  --ink-cel: #0b0812;
-  --rim-light: #f6f0ff;
-  --text-primary: #f5f3ff;
-  --text-muted: #a3a0b8;
-  --border-hair: rgba(255, 255, 255, 0.14);
+  /* Strict 3-color editorial identity: black, red, off-white */
+  --bg-void: #060404;
+  --bg-elevated: #0e090a;
+  --ink-cel: #060404;
+  --rim-light: #f3ede6;
+  --text-primary: #f3ede6;
+  --text-muted: rgba(243, 237, 230, 0.62);
+  --text-dim: rgba(243, 237, 230, 0.36);
+  --border-hair: rgba(243, 237, 230, 0.14);
 
-  --light-a: #00e5ff;
-  --light-b: #ff2bd6;
-  --cel-hi: #a8f6ff;
-  --cel-base: #00e5ff;
-  --cel-shade: #4c2d8f;
+  --red: #ff1f35;
+  --red-deep: #680914;
+  --red-soft: rgba(255, 31, 53, 0.24);
+  --red-glow: rgba(255, 31, 53, 0.52);
 
-  --font-display: "Sora", "Segoe UI", system-ui, sans-serif;
-  --font-script: "Sacramento", cursive;
-  --font-mono: "JetBrains Mono", Consolas, monospace;
+  /* Strict 2-font system: Bodoni Moda (headlines) + Manrope (everything else) */
+  --font-display: "Bodoni Moda", "Didot", Georgia, serif;
+  --font-sans: "Manrope", "Segoe UI", system-ui, sans-serif;
 
-  --edge-inset: clamp(16px, 3vw, 44px);
+  --edge-inset: clamp(18px, 3.2vw, 48px);
   --radius-pill: 999px;
   --radius-panel: 20px;
   --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-wipe: cubic-bezier(0.22, 1, 0.36, 1);
 
+  --z-haze: 4;
   --z-edge-glow: 10;
+  --z-ascii-note: 14;
   --z-stage: 20;
   --z-cursor: 30;
   --z-hud: 50;
+  --z-modal: 80;
   --z-intro: 90;
 }

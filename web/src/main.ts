@@ -6,8 +6,9 @@ import "./styles/base.css";
 import { DemoAudioEngine } from "./core/audio";
 import { CursorTrail } from "./core/cursorTrail";
 import { EdgeGlowController } from "./core/edgeGlow";
-import { mountColorPicker } from "./core/theme";
 import { mountAsciiCel } from "./sections/asciiCel";
+import { AsciiMusicNote } from "./sections/asciiMusicNote";
+import { mountDevTile } from "./sections/devTile";
 import { mountFinish } from "./sections/finish";
 import { mountHero } from "./sections/hero";
 import { runIntro } from "./sections/intro";
@@ -17,24 +18,45 @@ import type { FisheyeObjectsController } from "./sections/fisheyeObjects";
 
 gsap.registerPlugin(ScrollTrigger);
 
+function splitMaskedChars(selector: string, charClass: string, accentWords: string[] = []): void {
+  document.querySelectorAll<HTMLElement>(selector).forEach((lineEl) => {
+    const text = lineEl.dataset.splitLine ?? lineEl.dataset.finishSplit ?? "";
+    if (!text) return;
+    lineEl.innerHTML = "";
+    const words = text.split(" ");
+    words.forEach((word, wi) => {
+      const isAccent = accentWords.includes(word.toLowerCase());
+      for (const ch of word) {
+        const span = document.createElement("span");
+        span.className = isAccent ? `${charClass} ${charClass}-accent` : charClass;
+        span.textContent = ch;
+        lineEl.appendChild(span);
+      }
+      if (wi < words.length - 1) {
+        const sp = document.createElement("span");
+        sp.className = `${charClass} ${charClass}-space`;
+        sp.innerHTML = "&nbsp;";
+        lineEl.appendChild(sp);
+      }
+    });
+  });
+}
+
 function boot(): void {
+  // Split Hero and Finish headlines into crisp masked spans for letter-rise + blur choreography
+  splitMaskedChars("[data-split-line]", "hero-char", ["light", "dark"]);
+  splitMaskedChars("[data-finish-split]", "finish-char", ["see."]);
+
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  // Smooth scroll inertia synced with GSAP ticker
   let lenis: Lenis | null = null;
   if (!reduced) {
-    lenis = new Lenis({
-      lerp: 0.085,
-      smoothWheel: true
-    });
+    lenis = new Lenis({ lerp: 0.085, smoothWheel: true });
     lenis.on("scroll", ScrollTrigger.update);
-    gsap.ticker.add((time) => {
-      lenis?.raf(time * 1000);
-    });
+    gsap.ticker.add((time) => { lenis?.raf(time * 1000); });
     gsap.ticker.lagSmoothing(0);
   }
 
-  // Top progress rail tracking full 6-dimension journey
   const railFill = document.getElementById("journey-rail-fill");
   if (railFill) {
     ScrollTrigger.create({
@@ -46,13 +68,11 @@ function boot(): void {
     });
   }
 
-  // Core systems
   const audio = new DemoAudioEngine();
   const edgeGlow = new EdgeGlowController("edge-glow-canvas");
+  const asciiNote = new AsciiMusicNote("ascii-note-canvas");
   const cursorTrail = new CursorTrail("cursor-trail-canvas");
-  mountColorPicker("color-trigger", "color-popover");
 
-  // Wire both "Play the demo" buttons to the single audio engine
   const demoBtn = document.getElementById("demo-btn");
   const demoLabel = document.getElementById("demo-label");
   const heroDemoBtn = document.getElementById("hero-demo-btn");
@@ -73,14 +93,14 @@ function boot(): void {
   demoBtn?.addEventListener("click", () => { void handleDemoToggle(); });
   heroDemoBtn?.addEventListener("click", () => { void handleDemoToggle(); });
 
-  // Mount Dimensions 01, 02, 03, 05, 06 immediately
-  const hero = mountHero();
+  const hero = mountHero(asciiNote);
   const lyrics = mountLyrics();
   const asciiCel = mountAsciiCel();
   const nightMode = mountNightMode(edgeGlow);
+  const devTile = mountDevTile();
   mountFinish(edgeGlow);
 
-  // Strictly lazy-load Three.js + GLSL fisheye tunnel when approaching Dimension 04
+  // Lazy-load Three.js + monochrome red GLSL fisheye tunnel
   let fisheyeCtrl: FisheyeObjectsController | null = null;
   let fisheyeLoading = false;
   const objectsTrack = document.getElementById("objects-track");
@@ -93,9 +113,7 @@ function boot(): void {
           fisheyeCtrl = mod.mountFisheyeObjects();
           ScrollTrigger.refresh();
         })
-        .catch(() => {
-          fisheyeLoading = false;
-        });
+        .catch(() => { fisheyeLoading = false; });
     };
 
     const lazyObserver = new IntersectionObserver(
@@ -110,10 +128,9 @@ function boot(): void {
     lazyObserver.observe(objectsTrack);
   }
 
-  // Kick off Intro -> Hero handoff
-  void runIntro(edgeGlow, () => hero.playWrite());
+  // Intro -> Hero + 3D ASCII note handoff
+  void runIntro(edgeGlow, () => hero.playReveal());
 
-  // Unified 60fps render loop
   let last = performance.now();
   const frame = (now: number) => {
     const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
@@ -121,12 +138,14 @@ function boot(): void {
 
     const sample = audio.sample();
     edgeGlow.render(dt, sample);
+    asciiNote.render(dt, sample);
     cursorTrail.render(dt);
     hero.update(dt, sample);
     lyrics.update(dt, sample);
     asciiCel.update(dt, sample);
     fisheyeCtrl?.update(dt, sample);
     nightMode.update(dt, sample);
+    devTile.update(dt, sample);
 
     requestAnimationFrame(frame);
   };

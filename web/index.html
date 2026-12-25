@@ -6,28 +6,29 @@
     <title>MDim — Musical Dimension</title>
     <meta
       name="description"
-      content="Native Windows screen-edge music lighting, live handwritten neon lyrics, ASCII rain, cel-shaded lyric objects, and OLED-safe Night Mode."
+      content="Native Windows screen-edge music lighting, synced lyrics, ASCII rain, cel-shaded lyric objects, and OLED-safe Night Mode."
     />
-    <meta name="theme-color" content="#05050a" />
+    <meta name="theme-color" content="#060404" />
     <link rel="icon" type="image/png" href="/MDim-logo.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Sacramento&family=Sora:wght@400;500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..800;1,6..96,400..700&family=Manrope:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
   </head>
   <body>
     <canvas id="edge-glow-canvas" aria-hidden="true"></canvas>
+    <canvas id="ascii-note-canvas" aria-hidden="true"></canvas>
     <canvas id="cursor-trail-canvas" aria-hidden="true"></canvas>
     <div id="night-blackout" class="night-blackout" aria-hidden="true"></div>
 
-    <!-- Minimal top scroll progress rail -->
+    <!-- Subtle crimson scroll rail -->
     <div class="journey-rail" aria-hidden="true">
       <div class="journey-rail-fill" id="journey-rail-fill"></div>
     </div>
 
-    <!-- Minimal persistent HUD -->
+    <!-- Minimal HUD -->
     <header class="hud">
       <a class="hud-brand" id="hud-brand" href="#hero-track" aria-label="MDim home">
         <img src="/MDim-logo.png" alt="MDim logo" width="30" height="30" />
@@ -45,73 +46,10 @@
           <span class="demo-dot" aria-hidden="true"></span>
           <span id="demo-label">Play the demo</span>
         </button>
-
-        <button
-          id="color-trigger"
-          class="glass-pill swatch-trigger"
-          type="button"
-          aria-label="Change theme glow colours"
-          title="Theme glow colours"
-        >
-          <span class="swatch-ring" aria-hidden="true"></span>
-        </button>
-
-        <div id="color-popover" class="color-popover" role="dialog" aria-label="Glow colour theme">
-          <div class="pop-label">Glow presets</div>
-          <div class="presets-row">
-            <button
-              class="preset-btn"
-              type="button"
-              data-a="#00e5ff"
-              data-b="#ff2bd6"
-              aria-label="Neon Night"
-              title="Neon Night"
-              style="background: linear-gradient(135deg, #00e5ff, #ff2bd6)"
-            ></button>
-            <button
-              class="preset-btn"
-              type="button"
-              data-a="#ffb800"
-              data-b="#ff3b5c"
-              aria-label="Solar Dusk"
-              title="Solar Dusk"
-              style="background: linear-gradient(135deg, #ffb800, #ff3b5c)"
-            ></button>
-            <button
-              class="preset-btn"
-              type="button"
-              data-a="#7cff6b"
-              data-b="#00d4ff"
-              aria-label="Acid Signal"
-              title="Acid Signal"
-              style="background: linear-gradient(135deg, #7cff6b, #00d4ff)"
-            ></button>
-            <button
-              class="preset-btn"
-              type="button"
-              data-a="#b983ff"
-              data-b="#ff6ec7"
-              aria-label="Velvet Mist"
-              title="Velvet Mist"
-              style="background: linear-gradient(135deg, #b983ff, #ff6ec7)"
-            ></button>
-          </div>
-          <div class="pop-label">Custom dual light</div>
-          <div class="pickers-row">
-            <label class="picker-field">
-              Primary
-              <input id="pick-a" type="color" value="#00e5ff" />
-            </label>
-            <label class="picker-field">
-              Secondary
-              <input id="pick-b" type="color" value="#ff2bd6" />
-            </label>
-          </div>
-        </div>
       </div>
     </header>
 
-    <!-- Intro overlay (< 2.35s, skippable, once per visit) -->
+    <!-- Intro overlay (<= 2.35s, pure red musical bars -> logo glow -> expanding ring) -->
     <div id="intro-overlay" role="presentation">
       <div class="intro-core">
         <div class="intro-bars" aria-hidden="true">
@@ -134,35 +72,27 @@
     </div>
 
     <main>
-      <!-- Dimension 01: Hero -->
+      <!-- Dimension 01: Editorial Hero -->
       <section class="hero-track" id="hero-track" aria-label="Dimension 01: Hero">
         <div class="hero-sticky">
           <div class="hero-ambient" id="hero-ambient" aria-hidden="true"></div>
 
           <div class="hero-content" id="hero-content">
-            <div class="hero-eyebrow" id="hero-eyebrow">MDim · Musical Dimension · Native Windows</div>
+            <div class="hero-eyebrow hero-wipe">MDim · Musical Dimension · Native Windows</div>
 
-            <div class="neon-script-wrap">
-              <h1 class="sr-only">every beat leaves a light in the dark</h1>
-              <svg
-                id="neon-script-svg"
-                class="neon-script-svg"
-                viewBox="0 0 1080 472"
-                role="img"
-                aria-label="every beat leaves a light in the dark"
-              >
-                <g class="neon-bloom" id="neon-layer-bloom" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="11"></g>
-                <g class="neon-mid" id="neon-layer-mid" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="5.5"></g>
-                <g class="neon-core" id="neon-layer-core" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6"></g>
-                <circle id="pen-tip" class="pen-tip" cx="0" cy="0" r="5.5"></circle>
-              </svg>
+            <div class="hero-headline-wrap">
+              <h1 id="hero-headline" class="hero-headline" aria-label="every beat leaves a light in the dark">
+                <span class="hero-line" data-split-line="every beat leaves"></span>
+                <span class="hero-line hero-line-italic" data-split-line="a light in the dark"></span>
+              </h1>
+              <div id="hero-red-beam" class="hero-red-beam" aria-hidden="true"></div>
             </div>
 
-            <p class="hero-sub" id="hero-sub">
+            <p class="hero-sub hero-wipe">
               Screen-edge music lighting, synced lyrics, ASCII rain, cel-shaded objects, and OLED-safe Night Mode — built natively for Windows 10/11.
             </p>
 
-            <div class="hero-actions" id="hero-actions">
+            <div class="hero-actions hero-wipe">
               <button id="hero-demo-btn" class="primary-cta" type="button">
                 <span aria-hidden="true">♪</span>
                 <span id="hero-demo-label">Play the demo</span>
@@ -180,12 +110,12 @@
         </div>
       </section>
 
-      <!-- Dimension 02: Scroll-scrubbed Lyrics (1–3 words at a time) -->
+      <!-- Dimension 02: Scroll-scrubbed Lyrics -->
       <section class="lyrics-track" id="lyrics-track" aria-label="Dimension 02: Synced Lyrics">
         <div class="dim-sticky">
-          <div class="dim-ambient dim-ambient-a" aria-hidden="true"></div>
+          <div class="dim-ambient" aria-hidden="true"></div>
           <div class="lyrics-stage" id="lyrics-stage">
-            <div class="dim-eyebrow">02 · Synced Lyrics</div>
+            <div class="dim-eyebrow" id="lyrics-eyebrow">02 · Synced Lyrics</div>
             <div class="lyric-ghost" id="lyric-prev" aria-hidden="true"></div>
             <div class="lyric-active" id="lyric-curr">hold the</div>
             <div class="lyric-ghost" id="lyric-next" aria-hidden="true">quiet room</div>
@@ -200,11 +130,11 @@
         </div>
       </section>
 
-      <!-- Dimension 03: ASCII Rain locking into a 3-tone Cel-Shaded Word -->
+      <!-- Dimension 03: ASCII Rain -> 3-tone Noir Cel Word -->
       <section class="ascii-track" id="ascii-track" aria-label="Dimension 03: ASCII Rain to Cel">
         <div class="dim-sticky">
           <canvas id="ascii-canvas" class="full-stage-canvas" aria-hidden="true"></canvas>
-          <div class="dim-overlay-head">
+          <div class="dim-overlay-head" id="ascii-head">
             <div class="dim-eyebrow">03 · ASCII Rain → Cel</div>
             <p class="dim-caption">Falling glyphs snap into flat 3-tone cel type with hard ink outlines and solid shadow.</p>
           </div>
@@ -212,11 +142,11 @@
         </div>
       </section>
 
-      <!-- Dimension 04: Lazy Three.js + GLSL Fisheye Lyric Objects Tunnel -->
+      <!-- Dimension 04: Lazy Three.js + Monochrome Red Fisheye Objects -->
       <section class="objects-track" id="objects-track" aria-label="Dimension 04: Fisheye Lyric Objects">
         <div class="dim-sticky">
           <canvas id="objects-canvas" class="full-stage-canvas" aria-hidden="true"></canvas>
-          <div class="dim-overlay-head">
+          <div class="dim-overlay-head" id="objects-head">
             <div class="dim-eyebrow">04 · Fisheye Objects</div>
             <p class="dim-caption">15 original cel-shaded vector objects matched offline from <code>objects.json</code> — zero LLM, zero API keys.</p>
           </div>
@@ -250,10 +180,10 @@
       <section class="night-track" id="night-track" aria-label="Dimension 05: Night Mode">
         <div class="dim-sticky">
           <div class="night-drift-wrap" id="night-drift-wrap">
-            <div class="dim-eyebrow night-eyebrow">05 · Night Mode</div>
-            <div class="night-clock" id="night-clock" aria-live="off">00:00</div>
-            <p class="night-line" id="night-line">sleep while the light keeps watch</p>
-            <p class="night-note">In-app: keeps display awake · slowly shifts static pixels · hold Esc 2s to lock Windows</p>
+            <div class="dim-eyebrow night-reveal">05 · Night Mode</div>
+            <div class="night-clock night-reveal" id="night-clock" aria-live="off">00:00</div>
+            <p class="night-line night-reveal" id="night-line">sleep while the light keeps watch</p>
+            <p class="night-note night-reveal">In-app: keeps display awake · slowly shifts static pixels · hold Esc 2s to lock Windows</p>
           </div>
         </div>
       </section>
@@ -262,10 +192,17 @@
       <section class="finish-section" id="finish-section" aria-label="Finish and links">
         <div class="finish-inner">
           <div class="finish-logo finish-reveal">
-            <img src="/MDim-logo.png" alt="MDim logo" width="84" height="84" />
+            <img src="/MDim-logo.png" alt="MDim logo" width="76" height="76" />
           </div>
           <div class="dim-eyebrow finish-reveal">06 · Musical Dimension</div>
-          <h2 class="finish-title finish-reveal">Music you can see.</h2>
+
+          <div class="finish-title-wrap">
+            <h2 class="finish-title" aria-label="Music you can see.">
+              <span class="finish-split" data-finish-split="Music you can see."></span>
+            </h2>
+            <div id="finish-beam" class="finish-beam" aria-hidden="true"></div>
+          </div>
+
           <p class="finish-copy finish-reveal">
             Built natively for Windows 10/11 in C# and .NET 10 with DirectComposition, Direct2D, WASAPI loopback, and zero cloud tracking.
           </p>
@@ -296,7 +233,12 @@
           </div>
 
           <footer class="site-footer finish-reveal">
-            <span>Built by <strong>Sathwik</strong></span>
+            <span>
+              Built by
+              <button id="sathwik-trigger" class="sathwik-link" type="button" aria-haspopup="dialog" aria-controls="dev-tile-modal">
+                Sathwik
+              </button>
+            </span>
             <span aria-hidden="true">·</span>
             <a href="https://github.com/kailarysathwik-create/MDim/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a>
             <span aria-hidden="true">·</span>
@@ -305,6 +247,56 @@
         </div>
       </section>
     </main>
+
+    <!-- Brand-new cinematic & musical Dev Tile modal -->
+    <div id="dev-tile-modal" class="dev-tile-modal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="dev-tile-name">
+      <div id="dev-tile-backdrop" class="dev-tile-backdrop"></div>
+      <canvas id="dev-particles-canvas" class="dev-particles-canvas" aria-hidden="true"></canvas>
+
+      <div class="dev-tile-inner">
+        <div class="dim-eyebrow dev-wipe">Creator · Developer · Designer</div>
+
+        <div class="dev-name-wrap">
+          <h2 id="dev-tile-name" class="dev-name" aria-label="Sathwik">
+            <span class="dev-mask"><span class="dev-char">S</span></span>
+            <span class="dev-mask"><span class="dev-char">A</span></span>
+            <span class="dev-mask"><span class="dev-char">T</span></span>
+            <span class="dev-mask"><span class="dev-char">H</span></span>
+            <span class="dev-mask"><span class="dev-char">W</span></span>
+            <span class="dev-mask"><span class="dev-char">I</span></span>
+            <span class="dev-mask"><span class="dev-char">K</span></span>
+          </h2>
+          <div id="dev-beam" class="dev-beam" aria-hidden="true"></div>
+        </div>
+
+        <div class="dev-eq" aria-hidden="true">
+          <span class="dev-eq-bar"></span>
+          <span class="dev-eq-bar"></span>
+          <span class="dev-eq-bar"></span>
+          <span class="dev-eq-bar"></span>
+          <span class="dev-eq-bar"></span>
+          <span class="dev-eq-bar"></span>
+          <span class="dev-eq-bar"></span>
+        </div>
+
+        <p class="dev-bio dev-wipe">
+          Independent developer crafting native Windows software and atmospheric audio-visual experiences. Built MDim from scratch with C#, .NET 10, DirectComposition, Direct2D, and zero telemetry.
+        </p>
+
+        <div class="dev-actions dev-wipe">
+          <a class="primary-cta" href="https://github.com/kailarysathwik-create" target="_blank" rel="noopener noreferrer">
+            GitHub Profile
+          </a>
+          <a class="ghost-cta" href="https://github.com/kailarysathwik-create/MDim" target="_blank" rel="noopener noreferrer">
+            MDim Source
+          </a>
+        </div>
+      </div>
+
+      <button id="dev-tile-close" class="dev-close-btn" type="button" aria-label="Close developer card">
+        Close · Esc
+      </button>
+    </div>
 
     <script type="module" src="/src/main.ts"></script>
   </body>

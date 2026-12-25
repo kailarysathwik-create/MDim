@@ -129,7 +129,7 @@ export async function runIntro(edgeGlow: EdgeGlowController, onReveal: () => voi
     onComplete: () => finish()
   });
 
-  // Stage 2: bars accelerate inward and merge into the logo with neon ignition (0.62s)
+  // Stage 2: bars accelerate inward and merge into the logo with red neon ignition (0.62s)
   mainTl.to(bars, {
     x: (i: number) => (4 - i) * 15,
     scaleY: 1.35,

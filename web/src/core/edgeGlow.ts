@@ -1,10 +1,9 @@
-import { getTheme } from "./theme";
 import type { AudioSample } from "./audio";
 
 /**
- * Persistent live screen-edge glow framing the entire viewport.
- * Uses smooth per-edge multi-stop gradients with zero seams or banding,
- * reacting to theme colours and Web Audio bass + beat onset.
+ * Strict red + black atmospheric screen-edge lighting.
+ * Zero cyan/magenta: pure #ff1f35 crimson edge bloom with delicate off-white core shimmer
+ * reacting smoothly to audio bass and beat onset.
  */
 export class EdgeGlowController {
   private readonly canvas: HTMLCanvasElement;
@@ -25,7 +24,6 @@ export class EdgeGlowController {
     if (!context) throw new Error("2D canvas unavailable");
     this.ctx = context;
 
-    // Tiny offscreen canvas for one seamless masked edge strip (eliminates corner holes & seams).
     this.bandCanvas = document.createElement("canvas");
     this.bandCanvas.width = 512;
     this.bandCanvas.height = 128;
@@ -42,7 +40,7 @@ export class EdgeGlowController {
   }
 
   public setMoodScale(v: number): void {
-    this.targetMoodScale = Math.max(0.15, Math.min(1.6, v));
+    this.targetMoodScale = Math.max(0.16, Math.min(1.5, v));
   }
 
   private resize(): void {
@@ -54,7 +52,7 @@ export class EdgeGlowController {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  private renderBandTexture(c0: string, c1: string, midStop: number): void {
+  private renderBandTexture(midStop: number): void {
     const bctx = this.bandCtx;
     const bw = this.bandCanvas.width;
     const bh = this.bandCanvas.height;
@@ -62,18 +60,21 @@ export class EdgeGlowController {
     bctx.globalCompositeOperation = "source-over";
     bctx.clearRect(0, 0, bw, bh);
 
+    // Pure deep crimson -> bright #ff1f35 -> subtle off-white hot crest -> deep crimson
     const colorGrad = bctx.createLinearGradient(0, 0, bw, 0);
-    colorGrad.addColorStop(0, c0);
-    colorGrad.addColorStop(midStop, c1);
-    colorGrad.addColorStop(1, c0);
+    colorGrad.addColorStop(0, "#4f0710");
+    colorGrad.addColorStop(Math.max(0.06, midStop - 0.16), "#ff1f35");
+    colorGrad.addColorStop(midStop, "#ff4d5f");
+    colorGrad.addColorStop(Math.min(0.94, midStop + 0.16), "#ff1f35");
+    colorGrad.addColorStop(1, "#4f0710");
     bctx.fillStyle = colorGrad;
     bctx.fillRect(0, 0, bw, bh);
 
     bctx.globalCompositeOperation = "destination-in";
     const alphaMask = bctx.createLinearGradient(0, 0, 0, bh);
-    alphaMask.addColorStop(0, "rgba(0,0,0,1)");
-    alphaMask.addColorStop(0.22, "rgba(0,0,0,0.58)");
-    alphaMask.addColorStop(0.58, "rgba(0,0,0,0.16)");
+    alphaMask.addColorStop(0, "rgba(0,0,0,0.95)");
+    alphaMask.addColorStop(0.24, "rgba(0,0,0,0.44)");
+    alphaMask.addColorStop(0.62, "rgba(0,0,0,0.11)");
     alphaMask.addColorStop(1, "rgba(0,0,0,0)");
     bctx.fillStyle = alphaMask;
     bctx.fillRect(0, 0, bw, bh);
@@ -84,18 +85,17 @@ export class EdgeGlowController {
     ctx.clearRect(0, 0, w, h);
     if (this.reveal <= 0.01) return;
 
-    this.phase = (this.phase + dt * 0.14) % 1;
+    this.phase = (this.phase + dt * 0.12) % 1;
     this.moodScale += (this.targetMoodScale - this.moodScale) * Math.min(1, dt * 4.5);
     if (audio.beat) this.beatFlash = 1;
     else this.beatFlash = Math.max(0, this.beatFlash - dt * 3.8);
 
-    const { lightA, lightB } = getTheme();
-    const depth = Math.min(w, h) * (0.085 + audio.bass * 0.055 + this.beatFlash * 0.032) * (0.55 + this.reveal * 0.45) * (0.5 + this.moodScale * 0.5);
-    const alpha = Math.min(0.95, (0.52 + audio.bass * 0.34 + this.beatFlash * 0.22) * this.reveal * this.moodScale);
+    const depth = Math.min(w, h) * (0.07 + audio.bass * 0.048 + this.beatFlash * 0.028) * (0.55 + this.reveal * 0.45) * (0.5 + this.moodScale * 0.5);
+    const alpha = Math.min(0.88, (0.42 + audio.bass * 0.34 + this.beatFlash * 0.22) * this.reveal * this.moodScale);
 
     const pShift = Math.sin(this.phase * Math.PI * 2) * 0.5 + 0.5;
-    const stopA = Math.max(0.14, Math.min(0.86, pShift));
-    const stopB = Math.max(0.14, Math.min(0.86, 1 - pShift));
+    const stopA = Math.max(0.18, Math.min(0.82, pShift));
+    const stopB = Math.max(0.18, Math.min(0.82, 1 - pShift));
 
     ctx.save();
     ctx.globalCompositeOperation = "screen";
@@ -103,27 +103,27 @@ export class EdgeGlowController {
     ctx.imageSmoothingEnabled = true;
 
     // Top edge
-    this.renderBandTexture(lightA, lightB, stopA);
+    this.renderBandTexture(stopA);
     ctx.drawImage(this.bandCanvas, 0, 0, w, depth);
 
-    // Bottom edge (flipped vertically)
-    this.renderBandTexture(lightB, lightA, stopB);
+    // Bottom edge
+    this.renderBandTexture(stopB);
     ctx.save();
     ctx.translate(0, h);
     ctx.scale(1, -1);
     ctx.drawImage(this.bandCanvas, 0, 0, w, depth);
     ctx.restore();
 
-    // Left edge (rotated 90deg CCW)
-    this.renderBandTexture(lightA, lightB, stopB);
+    // Left edge
+    this.renderBandTexture(stopB);
     ctx.save();
     ctx.translate(0, h);
     ctx.rotate(-Math.PI / 2);
     ctx.drawImage(this.bandCanvas, 0, 0, h, depth);
     ctx.restore();
 
-    // Right edge (rotated 90deg CW)
-    this.renderBandTexture(lightB, lightA, stopA);
+    // Right edge
+    this.renderBandTexture(stopA);
     ctx.save();
     ctx.translate(w, 0);
     ctx.rotate(Math.PI / 2);

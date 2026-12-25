@@ -1,7 +1,6 @@
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import type { AudioSample } from "../core/audio";
-import { getTheme } from "../core/theme";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -9,7 +8,7 @@ export interface AsciiCelController {
   update: (dt: number, audio: AudioSample) => void;
 }
 
-const GLYPHS = "01#@$%*+=:-.:;<>";
+const GLYPHS = "01#@$%*+=:-.:;♪";
 const WORDS = ["DIMENSION", "PULSE", "STATIC"];
 
 interface RainCol {
@@ -21,7 +20,7 @@ interface RainCol {
 }
 
 interface Shard {
-  ox: number; // normalized -1..1 offset from center
+  ox: number;
   oy: number;
   tx: number;
   ty: number;
@@ -29,21 +28,15 @@ interface Shard {
   phase: number;
 }
 
-function getCssVar(name: string, fallback: string): string {
-  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  return v || fallback;
-}
-
 /**
- * Dimension 03 — ASCII Rain locking into a 3-tone Cel-Shaded Word.
- * Dim unshaded monospace rain streams down; on scroll beats characters rush inward
- * and snap with squash-and-stretch into a chunky 3-tone cel word (highlight / base / shade,
- * thick #0B0812 ink outline, thin #F6F0FF rim, solid offset shadow — zero blur/gradients).
+ * Dimension 03 — ASCII Rain locking into a 3-tone Cel-Shaded Word (Bodoni Moda).
+ * Strictly black (#060404), crimson (#ff1f35), and off-white (#f3ede6).
  */
 export function mountAsciiCel(): AsciiCelController {
   const track = document.getElementById("ascii-track");
   const canvas = document.getElementById("ascii-canvas") as HTMLCanvasElement | null;
   const wordLabel = document.getElementById("ascii-word-meta");
+  const head = document.getElementById("ascii-head");
   if (!track || !canvas) return { update: () => undefined };
 
   const ctx = canvas.getContext("2d");
@@ -59,21 +52,39 @@ export function mountAsciiCel(): AsciiCelController {
   let beatBounce = 0;
   let time = 0;
 
+  if (!reduced && head) {
+    const els = Array.from(head.children) as HTMLElement[];
+    gsap.set(els, { opacity: 0, clipPath: "inset(0 100% 0 0)" });
+    ScrollTrigger.create({
+      trigger: track,
+      start: "top 72%",
+      once: true,
+      onEnter: () => {
+        gsap.to(els, {
+          opacity: 1,
+          clipPath: "inset(0 0% 0 0)",
+          duration: 0.72,
+          stagger: 0.14,
+          ease: "power3.out"
+        });
+      }
+    });
+  }
+
   const cols: RainCol[] = [];
-  const colCount = isMobile ? 28 : 54;
+  const colCount = isMobile ? 26 : 52;
   for (let i = 0; i < colCount; i++) {
     cols.push({
       xRatio: (i + 0.5) / colCount,
       y: Math.random() * 1.4 - 0.2,
-      speed: 0.22 + (i * 37 % 100) / 260,
+      speed: 0.22 + ((i * 37) % 100) / 260,
       charOffset: (i * 13) % GLYPHS.length,
-      length: 9 + (i * 7 % 10)
+      length: 9 + ((i * 7) % 10)
     });
   }
 
-  // Deterministic swarm shards rushing into/out of the solid cel word
   const shards: Shard[] = [];
-  const shardCount = isMobile ? 48 : 88;
+  const shardCount = isMobile ? 42 : 82;
   for (let i = 0; i < shardCount; i++) {
     const angle = (i / shardCount) * Math.PI * 2 + (i % 5) * 0.14;
     const dist = 0.55 + ((i * 29) % 100) / 145;
@@ -98,12 +109,7 @@ export function mountAsciiCel(): AsciiCelController {
   resize();
   window.addEventListener("resize", resize, { passive: true });
 
-  const io = new IntersectionObserver(
-    (entries) => {
-      inView = entries.some((e) => e.isIntersecting);
-    },
-    { threshold: 0.01 }
-  );
+  const io = new IntersectionObserver((e) => { inView = e.some((x) => x.isIntersecting); }, { threshold: 0.01 });
   io.observe(track);
 
   if (!reduced) {
@@ -112,85 +118,72 @@ export function mountAsciiCel(): AsciiCelController {
       start: "top bottom",
       end: "bottom top",
       scrub: 0.35,
-      onUpdate: (self) => {
-        scrollProgress = self.progress;
-      }
+      onUpdate: (self) => { scrollProgress = self.progress; }
     });
   }
 
-  const drawCelWord = (
-    word: string,
-    snapAmount: number,
-    disperseAmount: number,
-    fontSize: number
-  ) => {
-    const hi = getCssVar("--cel-hi", "#a8f6ff");
-    const base = getCssVar("--cel-base", "#00e5ff");
-    const shade = getCssVar("--cel-shade", "#4c2d8f");
-    const ink = "#0b0812";
-    const rim = "#f6f0ff";
+  const drawCelWord = (word: string, snapAmount: number, disperseAmount: number, fontSize: number) => {
+    // Pure 3-tone noir crimson cel palette: off-white highlight, #ff1f35 base, deep #680914 shade
+    const hi = "#f3ede6";
+    const base = "#ff1f35";
+    const shade = "#680914";
+    const ink = "#060404";
+    const rim = "#f3ede6";
 
-    // Classic squash-and-stretch snap curve right when assembly locks
     const snapWave = snapAmount > 0.72 && snapAmount < 1
       ? Math.sin(((snapAmount - 0.72) / 0.28) * Math.PI)
       : 0;
-    const scaleX = 1 + snapWave * 0.14 - disperseAmount * 0.08 + beatBounce * 0.045;
-    const scaleY = 1 - snapWave * 0.10 + disperseAmount * 0.06 + beatBounce * 0.045;
+    const scaleX = 1 + snapWave * 0.13 - disperseAmount * 0.07 + beatBounce * 0.04;
+    const scaleY = 1 - snapWave * 0.09 + disperseAmount * 0.05 + beatBounce * 0.04;
     const alpha = Math.max(0, Math.min(1, snapAmount * 1.35 * (1 - disperseAmount * 1.15)));
     if (alpha <= 0.02) return;
 
-    const cx = w * 0.5;
-    const cy = h * 0.5;
-    const offset = Math.max(6, Math.round(fontSize * 0.095));
-
+    const offset = Math.max(6, Math.round(fontSize * 0.09));
     ctx.save();
-    ctx.translate(cx, cy);
+    ctx.translate(w * 0.5, h * 0.52);
     ctx.scale(scaleX, scaleY);
     ctx.globalAlpha = alpha;
-    ctx.font = `800 ${fontSize}px "Sora", "Segoe UI", sans-serif`;
+    ctx.font = `800 ${fontSize}px "Bodoni Moda", "Didot", Georgia, serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.lineJoin = "round";
     ctx.miterLimit = 2;
 
-    // 1. Solid hard down-right 3D offset shadow
+    // 1. Solid hard down-right offset shadow
     ctx.fillStyle = ink;
     ctx.fillText(word, offset, offset);
-    ctx.lineWidth = Math.max(6, fontSize * 0.14);
+    ctx.lineWidth = Math.max(6, fontSize * 0.13);
     ctx.strokeStyle = ink;
     ctx.strokeText(word, offset, offset);
 
-    // 2. Thin light rim outside dark outline (readable on dark void)
-    ctx.lineWidth = Math.max(12, fontSize * 0.2);
+    // 2. Thin off-white outer rim
+    ctx.lineWidth = Math.max(10, fontSize * 0.175);
     ctx.strokeStyle = rim;
     ctx.strokeText(word, 0, 0);
 
-    // 3. Thick dark ink outline
-    ctx.lineWidth = Math.max(8, fontSize * 0.135);
+    // 3. Thick black ink outline
+    ctx.lineWidth = Math.max(6, fontSize * 0.115);
     ctx.strokeStyle = ink;
     ctx.strokeText(word, 0, 0);
 
-    // 4. Flat 3-tone cel fills (hard-edged horizontal bands, ZERO gradients or blur)
-    const boxH = fontSize * 1.1;
+    // 4. Flat 3-tone hard-edged cel bands (zero blur/gradients)
+    const boxH = fontSize * 1.08;
     const halfW = Math.max(w * 0.6, fontSize * word.length);
 
-    // Base tone
     ctx.fillStyle = base;
     ctx.fillText(word, 0, 0);
 
-    // Top crisp highlight band
     ctx.save();
     ctx.beginPath();
-    ctx.rect(-halfW, -boxH * 0.65, halfW * 2, boxH * 0.44);
+    ctx.rect(-halfW, -boxH * 0.64, halfW * 2, boxH * 0.42);
     ctx.clip();
     ctx.fillStyle = hi;
     ctx.fillText(word, 0, 0);
     ctx.restore();
 
-    // Bottom crisp shadow band
     ctx.save();
     ctx.beginPath();
-    ctx.rect(-halfW, boxH * 0.1, halfW * 2, boxH * 0.6);
+    ctx.rect(-halfW, boxH * 0.11, halfW * 2, boxH * 0.6);
     ctx.clip();
     ctx.fillStyle = shade;
     ctx.fillText(word, 0, 0);
@@ -208,7 +201,6 @@ export function mountAsciiCel(): AsciiCelController {
 
     ctx.clearRect(0, 0, w, h);
 
-    // Map track scroll (0..1) cleanly into the 3 words
     const innerP = Math.max(0, Math.min(0.9999, (scrollProgress - 0.14) / 0.72));
     const wordFloat = innerP * WORDS.length;
     const wordIdx = Math.min(WORDS.length - 1, Math.floor(wordFloat));
@@ -219,10 +211,9 @@ export function mountAsciiCel(): AsciiCelController {
       wordLabel.textContent = `${String(wordIdx + 1).padStart(2, "0")} / ${String(WORDS.length).padStart(2, "0")} · ${word}`;
     }
 
-    // 1. Background dim, unshaded ASCII rain
-    const { lightA, lightB } = getTheme();
-    const rainFont = isMobile ? 12 : 14;
-    ctx.font = `500 ${rainFont}px "JetBrains Mono", Consolas, monospace`;
+    // 1. Background dim unshaded rain (strictly red + faint off-white crests)
+    const rainFont = isMobile ? 11 : 13;
+    ctx.font = `500 ${rainFont}px ui-monospace, "Cascadia Mono", Consolas, monospace`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
@@ -235,35 +226,32 @@ export function mountAsciiCel(): AsciiCelController {
       }
       const px = c.xRatio * w;
       const headY = c.y * h;
-      const tint = i % 3 === 0 ? lightB : lightA;
       for (let k = 0; k < c.length; k++) {
         const gy = headY - k * (rainFont + 5);
         if (gy < -20 || gy > h + 20) continue;
-        const fade = (1 - k / c.length) * (k === 0 ? 0.42 : 0.2);
+        const fade = (1 - k / c.length) * (k === 0 ? 0.44 : 0.18);
         const ch = GLYPHS[(c.charOffset + k + Math.floor(time * 5 + i)) % GLYPHS.length];
-        ctx.fillStyle = tint;
+        ctx.fillStyle = k === 0 && i % 4 === 0 ? "#f3ede6" : "#ff1f35";
         ctx.globalAlpha = fade;
         ctx.fillText(ch, px, gy);
       }
     }
     ctx.globalAlpha = 1;
 
-    // 2. Assembly / hold / shatter timing inside each word slot
-    // 0.00 -> 0.34: glyphs rush inward; 0.26 -> 0.80: cel word snaps & holds; 0.78 -> 1.00: shatters outward
+    // 2. Rush / snap / disperse
     const rush = Math.max(0, Math.min(1, localP / 0.34));
     const snap = Math.max(0, Math.min(1, (localP - 0.16) / 0.22));
     const disperse = Math.max(0, Math.min(1, (localP - 0.76) / 0.24));
 
-    const maxWordW = Math.min(w * 0.84, 960);
-    const fontSize = Math.round(Math.max(40, Math.min(146, (maxWordW / Math.max(4, word.length)) * 1.48)));
+    const maxWordW = Math.min(w * 0.84, 980);
+    const fontSize = Math.round(Math.max(46, Math.min(158, (maxWordW / Math.max(4, word.length)) * 1.56)));
 
-    // 3. Flying ASCII shards rushing inward (and shattering down-out on exit)
     const shardVisibility = disperse > 0.02
       ? Math.min(1, disperse * 2) * (1 - disperse * 0.6)
       : Math.min(1, rush * 1.5) * (1 - Math.max(0, (localP - 0.32) / 0.18));
 
     if (shardVisibility > 0.03 && !reduced) {
-      ctx.font = `700 ${isMobile ? 13 : 16}px "JetBrains Mono", Consolas, monospace`;
+      ctx.font = `700 ${isMobile ? 12 : 15}px ui-monospace, "Cascadia Mono", Consolas, monospace`;
       const easeIn = 1 - Math.pow(1 - rush, 3);
       for (const s of shards) {
         let sx: number;
@@ -271,24 +259,21 @@ export function mountAsciiCel(): AsciiCelController {
         if (disperse > 0.02) {
           const d = Math.pow(disperse, 1.35);
           sx = w * 0.5 + (s.tx + s.ox * d * 0.85) * w;
-          sy = h * 0.5 + (s.ty + d * (0.28 + Math.abs(s.oy) * 0.6)) * h;
+          sy = h * 0.52 + (s.ty + d * (0.28 + Math.abs(s.oy) * 0.6)) * h;
         } else {
           sx = w * 0.5 + (s.ox * (1 - easeIn) + s.tx * easeIn) * w;
-          sy = h * 0.5 + (s.oy * (1 - easeIn) + s.ty * easeIn) * h;
+          sy = h * 0.52 + (s.oy * (1 - easeIn) + s.ty * easeIn) * h;
         }
-        ctx.fillStyle = Math.sin(s.phase + time * 4) > 0 ? lightA : lightB;
+        ctx.fillStyle = Math.sin(s.phase + time * 4) > 0.2 ? "#ff1f35" : "#f3ede6";
         ctx.globalAlpha = shardVisibility * 0.85;
         ctx.fillText(s.ch, sx, sy);
       }
       ctx.globalAlpha = 1;
     }
 
-    // 4. Chunky solid 3-tone cel-shaded word
     drawCelWord(word, snap, disperse, fontSize);
   };
 
-  // Initial draw
   render(0.016, { bass: 0, beat: false, playing: false });
-
   return { update: render };
 }

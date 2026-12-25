@@ -19,6 +19,9 @@ public sealed class OverlayRenderState
     public bool ShowLyrics { get; set; } = true;
     public bool ShowObjects { get; set; } = true;
     public float ObjectIntensity { get; set; } = 0.7f;
+    public float LyricVerticalPosition { get; set; } = 0f;
+    public float LyricSizeScale { get; set; } = 1.0f;
+    public MotionIntensity MotionIntensity { get; set; } = MotionIntensity.Calm;
     public string LightStyleId { get; set; } = "flow";
     public string LyricStyleId { get; set; } = "big-line";
     public float Thickness { get; set; } = 32f;
@@ -54,6 +57,9 @@ public sealed class OverlayRenderer : IDisposable
     private OverlayRenderState _state = new();
     private DirectCompHost? _host;
     private GlyphAtlas? _glyphAtlas;
+    private BundledFonts? _bundledFonts;
+    private readonly SyncTelemetry _sync = new();
+    private int _lastSyncWordKey = int.MinValue;
     private Thread? _renderThread;
     private volatile bool _stopRequested;
     private volatile bool _resizePending;
@@ -63,6 +69,7 @@ public sealed class OverlayRenderer : IDisposable
     private bool _disposed;
 
     public StyleRegistry Registry => _registry;
+    public SyncTelemetry Sync => _sync;
 
     public OverlayRenderer(
         OverlayWindow window,
@@ -132,7 +139,8 @@ public sealed class OverlayRenderer : IDisposable
     {
         var mon = _window.CurrentMonitor;
         _host = new DirectCompHost(_window.Handle, mon.Width, mon.Height, mon.DpiScale);
-        _glyphAtlas = new GlyphAtlas(_host.Context, _host.DWrite, fontSize: 18f);
+        _bundledFonts = new BundledFonts(_host.DWrite);
+        _glyphAtlas = new GlyphAtlas(_host.Context, _host.DWrite, _bundledFonts, fontSize: 18f);
 
         var sw = Stopwatch.StartNew();
         double lastElapsed = sw.Elapsed.TotalSeconds;
@@ -153,7 +161,7 @@ public sealed class OverlayRenderer : IDisposable
                 if (dpiChanged)
                 {
                     _glyphAtlas?.Dispose();
-                    _glyphAtlas = new GlyphAtlas(_host.Context, _host.DWrite, fontSize: 18f);
+                    _glyphAtlas = new GlyphAtlas(_host.Context, _host.DWrite, _bundledFonts, fontSize: 18f);
                 }
                 wasClearedForIdle = false;
             }
@@ -203,8 +211,19 @@ public sealed class OverlayRenderer : IDisposable
             var currentLine = lineIdx >= 0 && lineIdx < lines.Count ? lines[lineIdx] : null;
             var (wordIdx, wordProg) = LyricsTimeline.ActiveWordProgress(currentLine, songPos);
 
+            if (currentLine?.Words is { Count: > 0 } wList && wordIdx >= 0)
+            {
+                int syncKey = (lineIdx << 12) ^ wordIdx;
+                if (syncKey != _lastSyncWordKey)
+                {
+                    _lastSyncWordKey = syncKey;
+                    _sync.Record(wList[wordIdx].Time, songPos);
+                }
+            }
+
             float logicalW = _host.Width / _host.DpiScale;
             float logicalH = _host.Height / _host.DpiScale;
+            var curMon = _window.CurrentMonitor;
 
             var frame = new StyleFrameContext(
                 ViewportWidth: logicalW,
@@ -232,10 +251,16 @@ public sealed class OverlayRenderer : IDisposable
                 CurrentLine: currentLine,
                 SongPositionSeconds: songPos,
                 ShowObjects: snap.ShowObjects,
-                ObjectIntensity: snap.ObjectIntensity);
+                ObjectIntensity: snap.ObjectIntensity,
+                WorkAreaCenterX: curMon.WorkCenterXDip,
+                WorkAreaCenterY: curMon.WorkCenterYDip,
+                LyricVerticalPosition: snap.LyricVerticalPosition,
+                LyricSizeScale: snap.LyricSizeScale,
+                MotionIntensity: snap.MotionIntensity,
+                SongTempoFactor: TextMotionHelper.EstimateTempoFactor(currentLine));
 
             _host.BeginDraw();
-            var ctx = new D2DRenderContext(_host.Context, _host.DWrite, _glyphAtlas, frame);
+            var ctx = new D2DRenderContext(_host.Context, _host.DWrite, _glyphAtlas, _bundledFonts, frame);
 
             var activeLight = snap.ShowGlow ? _registry.GetLight(snap.LightStyleId) as ID2DLightStyle : null;
             var activeLyric = snap.ShowLyrics ? _registry.GetLyric(snap.LyricStyleId) as ID2DLyricStyle : null;
@@ -257,6 +282,8 @@ public sealed class OverlayRenderer : IDisposable
 
         _glyphAtlas?.Dispose();
         _glyphAtlas = null;
+        _bundledFonts?.Dispose();
+        _bundledFonts = null;
         _host.Dispose();
         _host = null;
     }

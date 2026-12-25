@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>MDim Sacramento Stroke Editor</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #0d0a0d; color: #f3eff2; display: grid; grid-template-columns: 280px 1fr; height: 100vh; }
+    aside { border-right: 1px solid #2b222a; padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+    main { display: flex; flex-direction: column; padding: 14px; gap: 10px; }
+    button, select, input { background: #1e171e; color: #f3eff2; border: 1px solid #3a2d38; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+    button:hover { border-color: #ff2e5b; }
+    button.primary { background: #e11d48; border-color: #ff2e5b; }
+    .glyph-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+    .glyph-grid button { padding: 6px 0; font-size: 14px; }
+    .glyph-grid button.active { background: #e11d48; border-color: #ff5c7c; }
+    canvas { flex: 1; background: #130e13; border: 1px solid #2b222a; border-radius: 10px; width: 100%; height: 100%; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .hint { font-size: 12px; color: #a799a6; line-height: 1.4; }
+    .stroke-list { display: flex; flex-direction: column; gap: 4px; }
+    .stroke-item { display: flex; justify-content: space-between; align-items: center; padding: 4px 8px; border-radius: 6px; background: #1b141b; cursor: pointer; }
+    .stroke-item.active { outline: 1px solid #ff2e5b; }
+  </style>
+</head>
+<body>
+  <aside>
+    <h3 style="margin:0">MDim Stroke Editor</h3>
+    <div class="row">
+      <label class="hint">Load JSON <input id="fileInput" type="file" accept=".json" /></label>
+      <button id="exportBtn" class="primary">Export JSON</button>
+    </div>
+    <div class="hint">Select a glyph, drag points to adjust centre line, click canvas to append to active stroke, right-click a point to delete.</div>
+    <div id="glyphGrid" class="glyph-grid"></div>
+    <div class="row">
+      <button id="addStrokeBtn">+ Stroke</button>
+      <button id="reverseBtn">Reverse</button>
+      <button id="delStrokeBtn">Delete</button>
+    </div>
+    <div id="strokeList" class="stroke-list"></div>
+  </aside>
+  <main>
+    <div class="row">
+      <strong id="curLabel">Glyph: -</strong>
+      <button id="playBtn" class="primary">Preview Pen</button>
+      <label class="hint">Speed <input id="speedInput" type="range" min="0.2" max="2.5" step="0.1" value="1" /></label>
+      <span class="hint" id="stats"></span>
+    </div>
+    <canvas id="canvas" width="900" height="620"></canvas>
+  </main>
+
+  <script>
+    let data = { font: "Sacramento-Regular.ttf", license: "SIL Open Font License 1.1", unitsPerEm: 1.0, glyphs: {} };
+    let currentChar = "a";
+    let activeStroke = 0;
+    let dragging = null;
+    let animProgress = null;
+
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    const scale = 340;
+    const originX = 280;
+    const originY = 420;
+
+    function toScreen(pt) { return [originX + pt[0] * scale, originY + pt[1] * scale]; }
+    function toNorm(x, y) { return [Number(((x - originX) / scale).toFixed(4)), Number(((y - originY) / scale).toFixed(4))]; }
+
+    function renderGrid() {
+      const grid = document.getElementById("glyphGrid");
+      grid.innerHTML = "";
+      for (const ch of Object.keys(data.glyphs)) {
+        const b = document.createElement("button");
+        b.textContent = ch === " " ? "␣" : ch;
+        if (ch === currentChar) b.className = "active";
+        b.onclick = () => { currentChar = ch; activeStroke = 0; animProgress = null; renderAll(); };
+        grid.appendChild(b);
+      }
+    }
+
+    function renderStrokeList() {
+      const list = document.getElementById("strokeList");
+      list.innerHTML = "";
+      const g = data.glyphs[currentChar];
+      if (!g) return;
+      g.strokes.forEach((s, i) => {
+        const div = document.createElement("div");
+        div.className = "stroke-item" + (i === activeStroke ? " active" : "");
+        div.innerHTML = `<span>Stroke ${i + 1} (${s.length} pts)</span><span>${i > 0 ? "↑" : ""}</span>`;
+        div.onclick = () => { activeStroke = i; renderAll(); };
+        div.ondblclick = () => {
+          if (i > 0) {
+            const tmp = g.strokes[i - 1]; g.strokes[i - 1] = g.strokes[i]; g.strokes[i] = tmp;
+            activeStroke = i - 1; renderAll();
+          }
+        };
+        list.appendChild(div);
+      });
+    }
+
+    function renderCanvas() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const g = data.glyphs[currentChar];
+      if (!g) return;
+
+      // Baseline & advance guide
+      ctx.strokeStyle = "#3a2a38";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(40, originY); ctx.lineTo(canvas.width - 40, originY); ctx.stroke();
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(originX, 40); ctx.lineTo(originX, canvas.height - 40); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(originX + g.advance * scale, 40); ctx.lineTo(originX + g.advance * scale, canvas.height - 40); ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Draw strokes
+      const maxLen = animProgress !== null ? totalLength(g) * animProgress : Infinity;
+      let rem = maxLen;
+      let tip = null;
+
+      g.strokes.forEach((s, si) => {
+        if (s.length < 2) return;
+        ctx.strokeStyle = si === activeStroke ? "#ff2e5b" : "#8f3dff";
+        ctx.lineWidth = animProgress !== null ? 4 : 3;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        for (let i = 0; i < s.length; i++) {
+          const [x, y] = toScreen(s[i]);
+          if (i === 0) {
+            ctx.moveTo(x, y);
+            tip = [x, y];
+          } else {
+            const [px, py] = toScreen(s[i - 1]);
+            const d = Math.hypot(x - px, y - py);
+            if (d <= rem) {
+              ctx.lineTo(x, y);
+              rem -= d;
+              tip = [x, y];
+            } else if (rem > 0) {
+              const f = rem / d;
+              const ex = px + (x - px) * f, ey = py + (y - py) * f;
+              ctx.lineTo(ex, ey);
+              tip = [ex, ey];
+              rem = 0;
+              break;
+            }
+          }
+        }
+        ctx.stroke();
+
+        if (animProgress === null) {
+          s.forEach((p, pi) => {
+            const [x, y] = toScreen(p);
+            ctx.fillStyle = pi === 0 ? "#4ade80" : (si === activeStroke ? "#fff" : "#aaa");
+            ctx.beginPath(); ctx.arc(x, y, pi === 0 ? 5 : 3.5, 0, Math.PI * 2); ctx.fill();
+          });
+        }
+      });
+
+      if (animProgress !== null && tip) {
+        ctx.fillStyle = "#fff";
+        ctx.shadowColor = "#ff2e5b";
+        ctx.shadowBlur = 18;
+        ctx.beginPath(); ctx.arc(tip[0], tip[1], 7, 0, Math.PI * 2); ctx.fill();
+        ctx.shadowBlur = 0;
+      }
+
+      document.getElementById("curLabel").textContent = `Glyph: '${currentChar}'`;
+      document.getElementById("stats").textContent = `${g.strokes.length} strokes · advance ${g.advance}`;
+    }
+
+    function totalLength(g) {
+      let len = 0;
+      for (const s of g.strokes) {
+        for (let i = 1; i < s.length; i++) {
+          const a = toScreen(s[i - 1]), b = toScreen(s[i]);
+          len += Math.hypot(b[0] - a[0], b[1] - a[1]);
+        }
+      }
+      return len;
+    }
+
+    function renderAll() { renderGrid(); renderStrokeList(); renderCanvas(); }
+
+    function findPoint(mx, my) {
+      const g = data.glyphs[currentChar];
+      if (!g) return null;
+      for (let si = 0; si < g.strokes.length; si++) {
+        for (let pi = 0; pi < g.strokes[si].length; pi++) {
+          const [x, y] = toScreen(g.strokes[si][pi]);
+          if (Math.hypot(mx - x, my - y) < 10) return { si, pi };
+        }
+      }
+      return null;
+    }
+
+    canvas.addEventListener("mousedown", (e) => {
+      const r = canvas.getBoundingClientRect();
+      const mx = (e.clientX - r.left) * (canvas.width / r.width);
+      const my = (e.clientY - r.top) * (canvas.height / r.height);
+      const hit = findPoint(mx, my);
+      if (e.button === 2 && hit) {
+        data.glyphs[currentChar].strokes[hit.si].splice(hit.pi, 1);
+        renderAll();
+        return;
+      }
+      if (hit) { dragging = hit; activeStroke = hit.si; renderAll(); }
+      else {
+        const g = data.glyphs[currentChar];
+        if (!g) return;
+        if (!g.strokes[activeStroke]) g.strokes[activeStroke] = [];
+        g.strokes[activeStroke].push(toNorm(mx, my));
+        renderAll();
+      }
+    });
+    canvas.addEventListener("contextmenu", e => e.preventDefault());
+    window.addEventListener("mousemove", (e) => {
+      if (!dragging) return;
+      const r = canvas.getBoundingClientRect();
+      const mx = (e.clientX - r.left) * (canvas.width / r.width);
+      const my = (e.clientY - r.top) * (canvas.height / r.height);
+      data.glyphs[currentChar].strokes[dragging.si][dragging.pi] = toNorm(mx, my);
+      renderCanvas();
+    });
+    window.addEventListener("mouseup", () => dragging = null);
+
+    document.getElementById("addStrokeBtn").onclick = () => {
+      const g = data.glyphs[currentChar]; if (!g) return;
+      g.strokes.push([]); activeStroke = g.strokes.length - 1; renderAll();
+    };
+    document.getElementById("reverseBtn").onclick = () => {
+      const s = data.glyphs[currentChar]?.strokes[activeStroke]; if (!s) return;
+      s.reverse(); renderAll();
+    };
+    document.getElementById("delStrokeBtn").onclick = () => {
+      const g = data.glyphs[currentChar]; if (!g || !g.strokes.length) return;
+      g.strokes.splice(activeStroke, 1); activeStroke = Math.max(0, activeStroke - 1); renderAll();
+    };
+    document.getElementById("playBtn").onclick = () => {
+      const speed = Number(document.getElementById("speedInput").value);
+      const start = performance.now();
+      function tick(now) {
+        const p = (now - start) / (1400 / speed);
+        if (p >= 1) { animProgress = null; renderCanvas(); return; }
+        animProgress = p; renderCanvas(); requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    };
+    document.getElementById("fileInput").onchange = async (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      data = JSON.parse(await file.text());
+      currentChar = Object.keys(data.glyphs).find(k => k !== " ") || "a";
+      activeStroke = 0; renderAll();
+    };
+    document.getElementById("exportBtn").onclick = () => {
+      const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "sacramento-centerlines.json";
+      a.click();
+    };
+    fetch("../src/MDim.Overlay/Assets/Fonts/sacramento-centerlines.json")
+      .then(r => r.ok ? r.json() : null)
+      .then(j => { if (j) { data = j; currentChar = "S"; renderAll(); } });
+  </script>
+</body>
+</html>

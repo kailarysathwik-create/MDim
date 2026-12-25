@@ -11,9 +11,21 @@ public sealed record MonitorDescriptor(
     int Height,
     uint DpiX,
     uint DpiY,
-    bool IsPrimary)
+    bool IsPrimary,
+    int WorkLeft = 0,
+    int WorkTop = 0,
+    int WorkWidth = 0,
+    int WorkHeight = 0)
 {
     public float DpiScale => DpiX > 0 ? DpiX / 96f : 1f;
+
+    public int EffectiveWorkLeft => WorkWidth > 0 ? WorkLeft : Left;
+    public int EffectiveWorkTop => WorkHeight > 0 ? WorkTop : Top;
+    public int EffectiveWorkWidth => WorkWidth > 0 ? WorkWidth : Width;
+    public int EffectiveWorkHeight => WorkHeight > 0 ? WorkHeight : Height;
+
+    public float WorkCenterXDip => ((EffectiveWorkLeft - Left) + EffectiveWorkWidth * 0.5f) / DpiScale;
+    public float WorkCenterYDip => ((EffectiveWorkTop - Top) + EffectiveWorkHeight * 0.5f) / DpiScale;
 
     public string DisplayLabel =>
         $"{Index + 1}: {Width}×{Height} ({(int)Math.Round(DpiScale * 100)}%){(IsPrimary ? " [Primary]" : "")}";
@@ -35,7 +47,7 @@ public static class MonitorHelper
 
     public static IReadOnlyList<MonitorDescriptor> GetMonitors()
     {
-        var raw = new List<(string Device, NativeMethods.RECT Bounds, uint DpiX, uint DpiY, bool Primary)>();
+        var raw = new List<(string Device, NativeMethods.RECT Bounds, NativeMethods.RECT Work, uint DpiX, uint DpiY, bool Primary)>();
 
         bool Callback(nint hMonitor, nint hdcMonitor, ref NativeMethods.RECT lprcMonitor, nint dwData)
         {
@@ -62,7 +74,7 @@ public static class MonitorHelper
             }
 
             bool isPrimary = (info.dwFlags & NativeMethods.MONITORINFOF_PRIMARY) != 0;
-            raw.Add((info.szDevice, info.rcMonitor, dpiX, dpiY, isPrimary));
+            raw.Add((info.szDevice, info.rcMonitor, info.rcWork, dpiX, dpiY, isPrimary));
             return true;
         }
 
@@ -88,7 +100,11 @@ public static class MonitorHelper
                 m.Bounds.Height,
                 m.DpiX,
                 m.DpiY,
-                m.Primary));
+                m.Primary,
+                m.Work.Left,
+                m.Work.Top,
+                m.Work.Width,
+                m.Work.Height));
         }
 
         return result;

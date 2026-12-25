@@ -9,6 +9,13 @@ public enum LyricObjectRenderMode
     Ascii
 }
 
+public enum MotionIntensity
+{
+    Off,
+    Calm,
+    Lively
+}
+
 public interface IStylePlugin
 {
     string Id { get; }
@@ -56,7 +63,13 @@ public readonly record struct StyleFrameContext(
     LyricLine? CurrentLine = null,
     double SongPositionSeconds = 0.0,
     bool ShowObjects = true,
-    float ObjectIntensity = 0.7f);
+    float ObjectIntensity = 0.7f,
+    float WorkAreaCenterX = 0f,
+    float WorkAreaCenterY = 0f,
+    float LyricVerticalPosition = 0f,
+    float LyricSizeScale = 1f,
+    MotionIntensity MotionIntensity = MotionIntensity.Calm,
+    float SongTempoFactor = 1f);
 
 /// <summary>
 /// Registry for light and lyric style plugins so the renderer never switches on style names.

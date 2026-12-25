@@ -44,9 +44,10 @@ public sealed class BubblesLyricStyle : ID2DLyricStyle
 
         float w = frame.ViewportWidth;
         float h = frame.ViewportHeight;
-        float maxBubbleW = Math.Min(w * 0.62f, 760f);
-        float centerX = w * 0.5f;
-        float bottomY = h * 0.84f;
+        float maxBubbleW = Math.Min(w * 0.70f, 840f);
+        float centerX = frame.WorkAreaCenterX > 0 ? frame.WorkAreaCenterX : w * 0.5f;
+        float bottomY = (frame.WorkAreaCenterY > 0 ? frame.WorkAreaCenterY : h * 0.5f)
+                        + h * 0.16f + frame.LyricVerticalPosition * (h * 0.28f);
 
         float enterAge = (float)Math.Max(0.0, frame.ElapsedSeconds - _lineEnteredAt);
         float enterT = Math.Clamp(enterAge / 0.30f, 0f, 1f);
@@ -77,7 +78,12 @@ public sealed class BubblesLyricStyle : ID2DLyricStyle
                 displayText = string.Join("", line.Words.Take(count).Select(wd => wd.Text)).TrimEnd();
             }
 
-            using var layout = ctx.DWrite.CreateTextLayout(displayText, _format, maxBubbleW - padX * 2f, 220f);
+            string fam = ctx.Fonts?.PickFamilyForText(displayText, isDisplay: false) ?? BundledFonts.DisplayLatin;
+            float size = Math.Clamp(h * 0.036f, 20f, 32f) * Math.Clamp(frame.LyricSizeScale, 0.5f, 1.8f);
+            using var fmt = ctx.Fonts is not null
+                ? ctx.Fonts.CreateFormat(fam, size, FontWeight.SemiBold, TextAlignment.Leading, ParagraphAlignment.Near, WordWrapping.Wrap)
+                : _format;
+            using var layout = ctx.DWrite.CreateTextLayout(displayText, fmt, maxBubbleW - padX * 2f, 220f);
             var metrics = layout.Metrics;
             float bw = Math.Max(68f, metrics.WidthIncludingTrailingWhitespace + padX * 2f);
             float bh = Math.Max(40f, metrics.Height + padY * 2f);

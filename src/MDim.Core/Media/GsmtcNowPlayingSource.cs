@@ -70,6 +70,27 @@ public sealed class GsmtcNowPlayingSource : INowPlayingSource
                 {
                     try
                     {
+                        bool playing = s.GetPlaybackInfo()?.PlaybackStatus ==
+                                       GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+                        if (!playing)
+                            return false;
+                        // Prefer Spotify or Apple Music when multiple sessions claim Playing.
+                        string id = s.SourceAppUserModelId ?? string.Empty;
+                        return id.Contains("Spotify", StringComparison.OrdinalIgnoreCase) ||
+                               id.Contains("AppleMusic", StringComparison.OrdinalIgnoreCase) ||
+                               id.Contains("iTunes", StringComparison.OrdinalIgnoreCase);
+                    }
+                    catch
+                    {
+                        return false;
+                    }
+                }) ?? PlaybackClock.SelectPreferredSession(
+                sessions,
+                currentSession,
+                static s =>
+                {
+                    try
+                    {
                         return s.GetPlaybackInfo()?.PlaybackStatus ==
                                GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
                     }

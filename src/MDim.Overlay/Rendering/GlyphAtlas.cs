@@ -34,15 +34,15 @@ public sealed class GlyphAtlas : IDisposable
     public float CellHeight => _cellHeight;
     public bool IsReady => _atlasBitmap is not null;
 
-    public GlyphAtlas(ID2D1DeviceContext targetContext, IDWriteFactory dwrite, float fontSize = 18f)
+    public GlyphAtlas(ID2D1DeviceContext targetContext, IDWriteFactory dwrite, BundledFonts? bundledFonts = null, float fontSize = 18f)
     {
         _cellWidth = MathF.Ceiling(fontSize * 0.64f);
         _cellHeight = MathF.Ceiling(fontSize * 1.18f);
 
-        Build(targetContext, dwrite, fontSize);
+        Build(targetContext, dwrite, bundledFonts, fontSize);
     }
 
-    private void Build(ID2D1DeviceContext targetContext, IDWriteFactory dwrite, float fontSize)
+    private void Build(ID2D1DeviceContext targetContext, IDWriteFactory dwrite, BundledFonts? bundledFonts, float fontSize)
     {
         float atlasW = _cellWidth * Columns;
         float atlasH = _cellHeight * Rows;
@@ -61,15 +61,9 @@ public sealed class GlyphAtlas : IDisposable
 
         _atlasBitmap = targetContext.CreateBitmap(new SizeI(pixelW, pixelH), IntPtr.Zero, 0, bmpProps);
 
-        string fontFamily = PickMonospaceFont(dwrite);
-        using var format = dwrite.CreateTextFormat(
-            fontFamily,
-            null,
-            FontWeight.SemiBold,
-            FontStyle.Normal,
-            FontStretch.Normal,
-            fontSize,
-            "en-US");
+        using var format = bundledFonts is not null && bundledFonts.HasFamily(BundledFonts.AsciiMono)
+            ? bundledFonts.CreateFormat(BundledFonts.AsciiMono, fontSize, FontWeight.SemiBold, TextAlignment.Center, ParagraphAlignment.Center, WordWrapping.NoWrap)
+            : dwrite.CreateTextFormat(PickMonospaceFont(dwrite), null, FontWeight.SemiBold, FontStyle.Normal, FontStretch.Normal, fontSize, "en-US");
 
         format.TextAlignment = TextAlignment.Center;
         format.ParagraphAlignment = ParagraphAlignment.Center;

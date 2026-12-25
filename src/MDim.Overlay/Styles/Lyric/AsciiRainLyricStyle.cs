@@ -147,26 +147,35 @@ public sealed class AsciiRainLyricStyle : ID2DLyricStyle
             atlas.EndBatch(ctx.Canvas, prevMode);
         }
 
-        // Small crisp context line underneath so sentence meaning is always readable.
-        if (_contextFormat is not null)
+        // Small crisp context line underneath using bundled OFL font (Mandali/Kalam/JetBrains Mono).
         {
+            string ctxFam = ctx.Fonts?.PickFamilyForText(line.Text, isDisplay: false) ?? BundledFonts.AsciiMono;
+            float ctxSize = Math.Clamp(h * 0.026f, 15f, 24f);
+            using var ctxFmt = ctx.Fonts is not null
+                ? ctx.Fonts.CreateFormat(ctxFam, ctxSize, FontWeight.Medium, TextAlignment.Center, ParagraphAlignment.Near, WordWrapping.Wrap)
+                : _contextFormat!;
             float ctxY = h * 0.81f;
-            var rect = new Rect(w * 0.1f, ctxY, w * 0.8f, 48f);
+            var rect = new Rect(w * 0.15f, ctxY, w * 0.70f, 52f);
             using var shadow = ctx.Canvas.CreateSolidColorBrush(new Color4(0f, 0f, 0f, 0.55f));
             using var brush = ctx.Canvas.CreateSolidColorBrush(new Color4(1f, 1f, 1f, 0.65f));
-            ctx.Canvas.DrawText(line.Text, _contextFormat, new Rect(rect.X, rect.Y + 2f, rect.Width, rect.Height), shadow);
-            ctx.Canvas.DrawText(line.Text, _contextFormat, rect, brush);
+            ctx.Canvas.DrawText(line.Text, ctxFmt, new Rect(rect.X, rect.Y + 2f, rect.Width, rect.Height), shadow);
+            ctx.Canvas.DrawText(line.Text, ctxFmt, rect, brush);
         }
 
-        // Graceful non-ASCII fallback (Telugu, Hindi, etc.) at block-word center.
-        if (activeWord.Length > 0 && !IsAsciiOnly(activeWord) && _fallbackFormat is not null)
+        // Non-ASCII (Telugu/Hindi) display using bundled Ramabhadra / Kalam.
+        if (activeWord.Length > 0 && !IsAsciiOnly(activeWord))
         {
-            var rect = new Rect(w * 0.08f, h * 0.62f, w * 0.84f, 110f);
+            string fbFam = ctx.Fonts?.PickFamilyForText(activeWord, isDisplay: true) ?? BundledFonts.TeluguDisplay;
+            float fbSize = Math.Clamp(h * 0.075f, 36f, 72f);
+            using var fbFmt = ctx.Fonts is not null
+                ? ctx.Fonts.CreateFormat(fbFam, fbSize, FontWeight.Normal, TextAlignment.Center, ParagraphAlignment.Center, WordWrapping.NoWrap)
+                : _fallbackFormat!;
+            var rect = new Rect(w * 0.15f, h * 0.45f, w * 0.70f, 120f);
             var c = RgbColor.Lerp(frame.Color0, RgbColor.White, 0.45f);
             using var shadow = ctx.Canvas.CreateSolidColorBrush(new Color4(0f, 0f, 0f, 0.6f));
             using var brush = ctx.Canvas.CreateSolidColorBrush(new Color4(c.Rf, c.Gf, c.Bf, 0.98f));
-            ctx.Canvas.DrawText(activeWord, _fallbackFormat, new Rect(rect.X, rect.Y + 2f, rect.Width, rect.Height), shadow);
-            ctx.Canvas.DrawText(activeWord, _fallbackFormat, rect, brush);
+            ctx.Canvas.DrawText(activeWord, fbFmt, new Rect(rect.X, rect.Y + 2f, rect.Width, rect.Height), shadow);
+            ctx.Canvas.DrawText(activeWord, fbFmt, rect, brush);
         }
     }
 

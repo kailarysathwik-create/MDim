@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using MDim.Core.Lyrics;
 using MDim.Core.Palette;
@@ -11,273 +12,525 @@ using Vortice.Mathematics;
 namespace MDim.Overlay.Styles.Lyric;
 
 /// <summary>
-/// Neon tube handwriting style: English uses public-domain single-stroke Hershey Script paths;
-/// Telugu, Hindi, and other scripts shape via DirectWrite and trace glyph outlines without breaking conjuncts.
+/// Live handwriting style:
+/// - English/Latin reveals along Sacramento centre-line stroke paths with a glowing pen tip,
+///   curve slowdown, quick pen lifts, and duration-aware write + hold breathing glow.
+/// - Telugu/Hindi reveals whole grapheme clusters one by one in bundled Ramabhadra/Kalam
+///   so combined characters are never broken apart.
+/// - Dead-centered on monitor work area using full measured line width so text never shifts while writing.
 /// </summary>
 public sealed class NeonHandwritingLyricStyle : ID2DLyricStyle
 {
     public string Id => "neon-handwriting";
     public string DisplayName => "Neon Handwriting";
-    public string Description => "Stroke-by-stroke glowing neon script (Hershey EN + DirectWrite Indic outlines).";
+    public string Description => "Live stroke-by-stroke neon pen writing (Sacramento EN + Ramabhadra/Kalam cluster reveal).";
     public bool IsAnimated => true;
     public LyricObjectRenderMode PreferredObjectMode => LyricObjectRenderMode.NeonLines;
 
-    private sealed class PreparedWord
-    {
-        public string Text { get; init; } = string.Empty;
-        public bool IsHershey { get; init; }
-        public List<Vector2[]> Strokes { get; init; } = [];
-        public float TotalLength { get; init; }
-        public float Width { get; init; }
-        public float OffsetX { get; set; }
-        public float OffsetY { get; set; }
-    }
-
-    private readonly List<PreparedWord> _currentWords = [];
-    private List<PreparedWord> _previousWords = [];
-    private int _cachedLineIdx = int.MinValue;
-    private float _cachedHeight;
-    private double _lineSwitchedAt;
-    private double _lastWordActivatedAt;
-    private int _lastWordIdx = -1;
-
-    private IDWriteTextFormat? _indicFormat;
     private ID2D1StrokeStyle? _roundStroke;
+    private int _cachedLineIdx = int.MinValue;
+    private float _cachedWidth;
+    private float _cachedHeight;
+    private float _cachedFontSize;
+    private readonly List<PreparedWordStroke> _cachedWords = [];
+    private ID2D1PathGeometry? _cachedFullPath;
 
     public void Render(in D2DRenderContext ctx)
     {
         var frame = ctx.Frame;
-        if (frame.CurrentLine is null)
+        if (frame.Lines is not { Count: > 0 } lines)
             return;
 
-        EnsureResources(ctx.Canvas, ctx.DWrite, frame.ViewportHeight);
+        EnsureStrokeStyle(ctx.Canvas);
 
-        if (frame.CurrentLineIndex != _cachedLineIdx || Math.Abs(_cachedHeight - frame.ViewportHeight) > 4f)
+        float w = frame.ViewportWidth;
+        float h = frame.ViewportHeight;
+        float cx = frame.WorkAreaCenterX > 0 ? frame.WorkAreaCenterX : w * 0.5f;
+        float cy = (frame.WorkAreaCenterY > 0 ? frame.WorkAreaCenterY : h * 0.5f)
+                   + frame.LyricVerticalPosition * (h * 0.34f);
+
+        float maxLineW = w * 0.70f;
+        float sizeScale = Math.Clamp(frame.LyricSizeScale, 0.5f, 1.8f);
+        float baseFontSize = Math.Clamp(h * 0.088f, 44f, 86f) * sizeScale;
+
+        int lineIdx = frame.CurrentLineIndex;
+        var current = frame.CurrentLine;
+        var tempo = frame.SongTempoFactor > 0 ? frame.SongTempoFactor : TextMotionHelper.EstimateTempoFactor(current);
+
+        // Previous line above (small & faint) with generous breathing room
+        int prevIdx = FindNeighborNonEmpty(lines, lineIdx - 1, -1);
+        if (prevIdx >= 0)
         {
-            _previousWords = [.. _currentWords];
-            _currentWords.Clear();
-            _cachedLineIdx = frame.CurrentLineIndex;
-            _cachedHeight = frame.ViewportHeight;
-            _lineSwitchedAt = frame.ElapsedSeconds;
-            _lastWordIdx = -1;
-
-            if (!string.IsNullOrWhiteSpace(frame.CurrentLine.Text))
-                PrepareLine(ctx.DWrite, frame.CurrentLine, frame.ViewportWidth, frame.ViewportHeight);
+            var prev = lines[prevIdx];
+            double exitStart = current?.Time ?? frame.SongPositionSeconds;
+            var (exY, exScale, exAlpha) = TextMotionHelper.LineExit(frame.SongPositionSeconds, exitStart, frame.MotionIntensity, tempo);
+            float prevSize = baseFontSize * 0.40f * exScale;
+            DrawStaticCaption(ctx, prev.Text, cx, cy - baseFontSize * 1.12f + (exY + 64f) * 0.25f, maxLineW, prevSize, exAlpha * 0.85f, isBody: true);
         }
 
-        if (frame.WordIndex != _lastWordIdx && frame.WordIndex >= 0)
+        // Next line below (fainter) with generous breathing room
+        int nextIdx = FindNeighborNonEmpty(lines, lineIdx + 1, +1);
+        if (nextIdx >= 0)
         {
-            _lastWordIdx = frame.WordIndex;
-            _lastWordActivatedAt = frame.ElapsedSeconds;
+            var next = lines[nextIdx];
+            float nextSize = baseFontSize * 0.36f;
+            DrawStaticCaption(ctx, next.Text, cx, cy + baseFontSize * 1.28f, maxLineW, nextSize, 0.24f, isBody: true);
         }
 
-        // Previous line softly dims and fades above.
-        float sinceSwitch = (float)Math.Max(0.0, frame.ElapsedSeconds - _lineSwitchedAt);
-        float prevFade = Math.Clamp(0.28f * (1f - sinceSwitch / 2.6f), 0f, 0.28f);
-        if (prevFade > 0.01f && _previousWords.Count > 0)
-        {
-            float shiftUp = -Math.Clamp(frame.ViewportHeight * 0.11f, 55f, 100f) - sinceSwitch * 12f;
-            foreach (var pw in _previousWords)
-                DrawNeonWord(ctx.Canvas, pw, 1f, prevFade, frame.Color1, shiftUp);
-        }
-
-        // Current line: draw each word up to exact wordProgress.
-        float wordAge = (float)Math.Max(0.0, frame.ElapsedSeconds - _lastWordActivatedAt);
-        for (int i = 0; i < _currentWords.Count; i++)
-        {
-            if (frame.WordIndex >= 0 && i > frame.WordIndex)
-                break;
-
-            var pw = _currentWords[i];
-            float progress = frame.WordIndex < 0
-                ? 0f
-                : i < frame.WordIndex ? 1f : Math.Clamp(frame.WordProgress, 0.02f, 1f);
-
-            // Slight neon ignition flicker during the first ~120ms when a word switches on.
-            float flicker = 1f;
-            if (i == frame.WordIndex && wordAge < 0.12f)
-            {
-                float wave = MathF.Sin(wordAge * 140f);
-                flicker = wave > -0.2f ? 1f : 0.45f;
-            }
-
-            var neonCol = (i % 2 == 0) ? frame.Color0 : frame.Color1;
-            DrawNeonWord(ctx.Canvas, pw, progress, flicker, neonCol, 0f);
-
-            // Blend in glowing filled Indic text as outline completes for crystal-clear reading.
-            if (!pw.IsHershey && progress > 0.45f && _indicFormat is not null)
-            {
-                float fillAlpha = Math.Clamp((progress - 0.45f) / 0.50f, 0f, 1f) * 0.85f * flicker;
-                var hot = RgbColor.Lerp(neonCol, RgbColor.White, 0.55f);
-                using var fillBrush = ctx.Canvas.CreateSolidColorBrush(new Color4(hot.Rf, hot.Gf, hot.Bf, fillAlpha));
-                var rect = new Rect(pw.OffsetX, pw.OffsetY, pw.Width + 60f, _indicFormat.FontSize * 2.0f);
-                ctx.Canvas.DrawText(pw.Text, _indicFormat, rect, fillBrush);
-            }
-        }
-    }
-
-    private void PrepareLine(IDWriteFactory dwrite, LyricLine line, float w, float h)
-    {
-        var tokens = line.Words is { Count: > 0 }
-            ? line.Words.Select(wd => wd.Text.Trim()).Where(s => s.Length > 0).ToList()
-            : line.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
-
-        if (tokens.Count == 0)
+        if (current is null || string.IsNullOrWhiteSpace(current.Text))
             return;
 
-        float hersheyScale = Math.Clamp(h / 340f, 1.4f, 3.0f);
-        float spaceGap = Math.Clamp(h * 0.028f, 16f, 34f);
+        // Motion transforms (strictly song-time-based: instant on pause/seek/offset!)
+        var (enterY, enterAlpha, enterBlur) = TextMotionHelper.LineEnter(frame.SongPositionSeconds, current.Time, frame.MotionIntensity, tempo);
+        float bassScale = TextMotionHelper.BassLineScale(frame.BassLevel, frame.MotionIntensity);
+        float holdAge = current.EndTime.HasValue ? (float)Math.Max(0.0, frame.SongPositionSeconds - current.EndTime.Value) : 0f;
+        var (breathGlow, floatY) = TextMotionHelper.HeldBreath(frame.SongPositionSeconds, holdAge, frame.MotionIntensity);
 
-        float totalW = 0f;
-        var built = new List<PreparedWord>(tokens.Count);
+        float lineY = cy + enterY + floatY;
+        bool isLatinLine = SacramentoStrokeFont.IsLatinAscii(current.Text);
 
-        foreach (string token in tokens)
+        var prevTransform = ctx.Canvas.Transform;
+        ctx.Canvas.Transform =
+            Matrix3x2.CreateScale(bassScale, bassScale, new Vector2(cx, lineY)) * prevTransform;
+
+        try
         {
-            PreparedWord pw;
-            if (HersheyScriptFont.IsLatinAsciiWord(token))
-            {
-                var (strokes, width, len) = HersheyScriptFont.Default.BuildWordStrokes(token, hersheyScale);
-                pw = new PreparedWord
-                {
-                    Text = token,
-                    IsHershey = true,
-                    Strokes = strokes,
-                    TotalLength = len,
-                    Width = width
-                };
-            }
+            if (isLatinLine)
+                RenderSacramentoLine(ctx, current, cx, lineY, maxLineW, baseFontSize, enterAlpha, enterBlur, breathGlow);
             else
-            {
-                using var tempLayout = dwrite.CreateTextLayout(token, _indicFormat!, w * 0.85f, 180f);
-                float width = Math.Max(20f, tempLayout.Metrics.WidthIncludingTrailingWhitespace);
-                var (strokes, len) = IndicOutlineTracer.ExtractWordOutlines(dwrite, token, _indicFormat!, w * 0.85f, 180f);
-                pw = new PreparedWord
-                {
-                    Text = token,
-                    IsHershey = false,
-                    Strokes = strokes,
-                    TotalLength = len,
-                    Width = width
-                };
-            }
-
-            built.Add(pw);
-            totalW += pw.Width;
+                RenderIndicClusterLine(ctx, current, cx, lineY, maxLineW, baseFontSize, enterAlpha, enterBlur, breathGlow);
         }
-
-        totalW += Math.Max(0, built.Count - 1) * spaceGap;
-        float fitScale = totalW > w * 0.88f ? (w * 0.88f) / totalW : 1f;
-
-        float cursorX = (w - totalW * fitScale) * 0.5f;
-        float centerY = h * 0.70f;
-
-        foreach (var pw in built)
+        finally
         {
-            pw.OffsetX = cursorX;
-            pw.OffsetY = pw.IsHershey ? centerY : (centerY - (_indicFormat!.FontSize * 0.75f));
-
-            if (fitScale < 0.999f)
-            {
-                for (int s = 0; s < pw.Strokes.Count; s++)
-                {
-                    var pts = pw.Strokes[s];
-                    for (int i = 0; i < pts.Length; i++)
-                        pts[i] *= fitScale;
-                }
-            }
-
-            cursorX += (pw.Width + spaceGap) * fitScale;
-            _currentWords.Add(pw);
+            ctx.Canvas.Transform = prevTransform;
         }
     }
 
-    private void DrawNeonWord(
-        ID2D1DeviceContext canvas,
-        PreparedWord word,
-        float progress,
-        float alpha,
-        RgbColor color,
-        float yShift)
+    private void RenderSacramentoLine(
+        in D2DRenderContext ctx,
+        LyricLine line,
+        float cx,
+        float cy,
+        float maxLineW,
+        float targetFontSize,
+        float lineAlpha,
+        float blurAmount,
+        float breathGlow)
     {
-        if (word.Strokes.Count == 0 || word.TotalLength <= 0.1f || progress <= 0.001f)
+        var words = EnsureWords(line);
+        float fontSize;
+        List<PreparedWordStroke> built;
+
+        if (ctx.Frame.CurrentLineIndex == _cachedLineIdx &&
+            Math.Abs(ctx.Frame.ViewportWidth - _cachedWidth) < 1f &&
+            Math.Abs(ctx.Frame.ViewportHeight - _cachedHeight) < 1f &&
+            _cachedWords.Count == words.Count &&
+            _cachedFullPath is not null)
+        {
+            fontSize = _cachedFontSize;
+            built = _cachedWords;
+        }
+        else
+        {
+            float spaceGap = targetFontSize * 0.28f;
+            built = new List<PreparedWordStroke>(words.Count);
+            float rawTotalW = 0f;
+
+            for (int i = 0; i < words.Count; i++)
+            {
+                var w = words[i];
+                double wEnd = i + 1 < words.Count
+                    ? words[i + 1].Time
+                    : (line.EndTime ?? (w.Time + 0.8));
+                wEnd = w.GetEffectiveEnd(wEnd);
+
+                var pw = SacramentoStrokeFont.Default.BuildWord(w.Text.Trim(), targetFontSize, w.Time, wEnd);
+                built.Add(pw);
+                rawTotalW += pw.AdvanceWidth;
+            }
+            rawTotalW += Math.Max(0, built.Count - 1) * spaceGap;
+
+            float fit = rawTotalW > maxLineW ? maxLineW / rawTotalW : 1f;
+            fontSize = targetFontSize * fit;
+            if (fit < 0.999f)
+            {
+                built.Clear();
+                rawTotalW = 0f;
+                spaceGap = fontSize * 0.28f;
+                for (int i = 0; i < words.Count; i++)
+                {
+                    var w = words[i];
+                    double wEnd = i + 1 < words.Count
+                        ? words[i + 1].Time
+                        : (line.EndTime ?? (w.Time + 0.8));
+                    wEnd = w.GetEffectiveEnd(wEnd);
+                    var pw = SacramentoStrokeFont.Default.BuildWord(w.Text.Trim(), fontSize, w.Time, wEnd);
+                    built.Add(pw);
+                    rawTotalW += pw.AdvanceWidth;
+                }
+                rawTotalW += Math.Max(0, built.Count - 1) * spaceGap;
+            }
+
+            float cursorX = cx - rawTotalW * 0.5f;
+            float baselineY = cy + fontSize * 0.24f;
+            foreach (var pw in built)
+            {
+                pw.OffsetX = cursorX;
+                pw.OffsetY = baselineY;
+                cursorX += pw.AdvanceWidth + spaceGap;
+            }
+
+            _cachedWords.Clear();
+            _cachedWords.AddRange(built);
+            _cachedLineIdx = ctx.Frame.CurrentLineIndex;
+            _cachedWidth = ctx.Frame.ViewportWidth;
+            _cachedHeight = ctx.Frame.ViewportHeight;
+            _cachedFontSize = fontSize;
+            _cachedFullPath?.Dispose();
+            using var fCache = ctx.Canvas.Factory;
+            _cachedFullPath = BuildFullLineGeometry(fCache, _cachedWords);
+        }
+
+        // Draw continuous ID2D1PathGeometry per pass so overlapping segment caps never leave bright joint beads!
+        using var factory = ctx.Canvas.Factory;
+        using var shadowBrush = ctx.Canvas.CreateSolidColorBrush(new Color4(0f, 0f, 0f, 0.42f * lineAlpha));
+        using var ghostBrush = ctx.Canvas.CreateSolidColorBrush(new Color4(1f, 1f, 1f, 0.08f * lineAlpha));
+
+        if (_cachedFullPath is not null)
+        {
+            ctx.Canvas.DrawGeometry(_cachedFullPath, shadowBrush, Math.Max(4f, fontSize * 0.085f), _roundStroke);
+            ctx.Canvas.DrawGeometry(_cachedFullPath, ghostBrush, Math.Max(1.4f, fontSize * 0.025f), _roundStroke);
+        }
+
+        Vector2? activePenTip = null;
+        RgbColor penColor = ctx.Frame.Color0;
+        float brightness = Math.Clamp(ctx.Frame.Brightness, 0.2f, 1.5f) * breathGlow;
+
+        for (int i = 0; i < built.Count; i++)
+        {
+            var pw = built[i];
+            var (writeT, isHolding, holdAge) = SacramentoStrokeFont.ComputeWriteState(ctx.Frame.SongPositionSeconds, pw.WordStart, pw.WordEnd);
+            if (writeT <= 0.001f)
+                continue;
+
+            bool isActive = i == ctx.Frame.WordIndex;
+            float wordScale = isActive
+                ? TextMotionHelper.ActiveWordScale(ctx.Frame.SongPositionSeconds, pw.WordStart, ctx.Frame.MotionIntensity)
+                : 1f;
+
+            var color = (i % 2 == 0) ? ctx.Frame.Color0 : ctx.Frame.Color1;
+            var wordCenter = new Vector2(pw.OffsetX + pw.AdvanceWidth * 0.5f, pw.OffsetY - fontSize * 0.25f);
+
+            var savedT = ctx.Canvas.Transform;
+            if (Math.Abs(wordScale - 1f) > 0.001f)
+                ctx.Canvas.Transform = Matrix3x2.CreateScale(wordScale, wordScale, wordCenter) * savedT;
+
+            try
+            {
+                float alpha = lineAlpha * (isActive ? 1.0f : 0.90f);
+                float extraGlow = isHolding ? (1f + 0.14f * MathF.Sin((float)ctx.Frame.SongPositionSeconds * 3f)) : 1f;
+
+                // Soft unblur expansion during line enter
+                float blurExtra = blurAmount * 7f;
+                float bloomW = fontSize * 0.16f + blurExtra;
+                float midW = fontSize * 0.072f + blurExtra * 0.4f;
+                float coreW = Math.Max(2.0f, fontSize * 0.032f);
+
+                using var bloom = ctx.Canvas.CreateSolidColorBrush(new Color4(color.Rf, color.Gf, color.Bf, Math.Clamp(0.24f * alpha * brightness * extraGlow, 0f, 1f)));
+                using var mid = ctx.Canvas.CreateSolidColorBrush(new Color4(color.Rf, color.Gf, color.Bf, Math.Clamp(0.68f * alpha * brightness * extraGlow, 0f, 1f)));
+                using var core = ctx.Canvas.CreateSolidColorBrush(new Color4(1f, 1f, 1f, Math.Clamp(0.98f * alpha, 0f, 1f)));
+
+                float targetTime = pw.TotalWeightedTime * writeT;
+                var origin = new Vector2(pw.OffsetX, pw.OffsetY);
+                using var wordPath = BuildPartialWordGeometry(factory, pw, origin, targetTime, out Vector2? lastTip);
+                if (wordPath is not null)
+                {
+                    ctx.Canvas.DrawGeometry(wordPath, bloom, bloomW, _roundStroke);
+                    ctx.Canvas.DrawGeometry(wordPath, mid, midW, _roundStroke);
+                    ctx.Canvas.DrawGeometry(wordPath, core, coreW, _roundStroke);
+                }
+
+                if (!isHolding && writeT < 0.999f && lastTip is { } tip)
+                {
+                    activePenTip = Vector2.Transform(tip, Matrix3x2.CreateScale(wordScale, wordScale, wordCenter));
+                    penColor = color;
+                }
+            }
+            finally
+            {
+                ctx.Canvas.Transform = savedT;
+            }
+        }
+
+        // Glowing pen tip leading the active stroke!
+        if (activePenTip is { } pen)
+        {
+            float rOuter = Math.Max(14f, fontSize * 0.24f);
+            float rMid = Math.Max(7f, fontSize * 0.11f);
+            float rCore = Math.Max(3.2f, fontSize * 0.05f);
+
+            using var outer = ctx.Canvas.CreateSolidColorBrush(new Color4(penColor.Rf, penColor.Gf, penColor.Bf, 0.28f * lineAlpha));
+            using var midG = ctx.Canvas.CreateSolidColorBrush(new Color4(penColor.Rf, penColor.Gf, penColor.Bf, 0.72f * lineAlpha));
+            using var hot = ctx.Canvas.CreateSolidColorBrush(new Color4(1f, 1f, 1f, 1f * lineAlpha));
+
+            ctx.Canvas.FillEllipse(new Ellipse(pen, rOuter, rOuter), outer);
+            ctx.Canvas.FillEllipse(new Ellipse(pen, rMid, rMid), midG);
+            ctx.Canvas.FillEllipse(new Ellipse(pen, rCore, rCore), hot);
+        }
+    }
+
+    private static void RenderIndicClusterLine(
+        in D2DRenderContext ctx,
+        LyricLine line,
+        float cx,
+        float cy,
+        float maxLineW,
+        float targetFontSize,
+        float lineAlpha,
+        float blurAmount,
+        float breathGlow)
+    {
+        string family = ctx.Fonts?.PickFamilyForText(line.Text, isDisplay: true) ?? BundledFonts.TeluguDisplay;
+        float fontSize = FitFontSize(ctx, line.Text, family, targetFontSize * 0.88f, maxLineW, maxLines: 2);
+
+        using var format = ctx.Fonts is not null
+            ? ctx.Fonts.CreateFormat(family, fontSize, FontWeight.Normal, TextAlignment.Center, ParagraphAlignment.Center, WordWrapping.Wrap)
+            : ctx.DWrite.CreateTextFormat(family, null, FontWeight.Normal, FontStyle.Normal, FontStretch.Normal, fontSize, "");
+
+        using var layout = ctx.DWrite.CreateTextLayout(line.Text, format, maxLineW, fontSize * 3.0f);
+        var metrics = layout.Metrics;
+        float originX = cx - maxLineW * 0.5f;
+        float originY = cy - metrics.Height * 0.5f;
+        var origin = new Vector2(originX, originY);
+
+        // Soft shadow + faint ghost of full line (prevents visual shifting during reveal!).
+        using var shadow = ctx.Canvas.CreateSolidColorBrush(new Color4(0f, 0f, 0f, 0.58f * lineAlpha));
+        using var ghost = ctx.Canvas.CreateSolidColorBrush(new Color4(1f, 1f, 1f, 0.14f * lineAlpha));
+        ctx.Canvas.DrawTextLayout(origin + new Vector2(0f, 3f), layout, shadow, DrawTextOptions.None);
+        ctx.Canvas.DrawTextLayout(origin, layout, ghost, DrawTextOptions.None);
+
+        var words = EnsureWords(line);
+        float brightness = Math.Clamp(ctx.Frame.Brightness, 0.2f, 1.5f) * breathGlow;
+        int searchCursor = 0;
+
+        for (int wi = 0; wi < words.Count; wi++)
+        {
+            var word = words[wi];
+            string trimmed = word.Text.Trim();
+            if (trimmed.Length == 0)
+                continue;
+
+            int wordPos = line.Text.IndexOf(trimmed, searchCursor, StringComparison.Ordinal);
+            if (wordPos < 0)
+                continue;
+            searchCursor = wordPos + trimmed.Length;
+
+            double wEnd = wi + 1 < words.Count ? words[wi + 1].Time : (line.EndTime ?? (word.Time + 0.8));
+            wEnd = word.GetEffectiveEnd(wEnd);
+
+            var (writeT, isHolding, _) = SacramentoStrokeFont.ComputeWriteState(ctx.Frame.SongPositionSeconds, word.Time, wEnd);
+            if (writeT <= 0.001f)
+                continue;
+
+            // Split cleanly by Unicode grapheme cluster so Telugu/Hindi combined characters NEVER break apart!
+            var enumerator = StringInfo.GetTextElementEnumerator(trimmed);
+            var clusters = new List<(int Offset, int Length)>();
+            while (enumerator.MoveNext())
+            {
+                int idx = enumerator.ElementIndex;
+                int len = enumerator.GetTextElement().Length;
+                clusters.Add((wordPos + idx, len));
+            }
+
+            int revealedCount = isHolding
+                ? clusters.Count
+                : Math.Clamp((int)MathF.Ceiling(writeT * clusters.Count), 1, clusters.Count);
+
+            var col = (wi % 2 == 0) ? ctx.Frame.Color0 : ctx.Frame.Color1;
+            var hot = RgbColor.Lerp(col, RgbColor.White, 0.56f);
+
+            using var glowBrush = ctx.Canvas.CreateSolidColorBrush(new Color4(col.Rf, col.Gf, col.Bf, Math.Clamp(0.45f * lineAlpha * brightness, 0f, 1f)));
+            using var coreBrush = ctx.Canvas.CreateSolidColorBrush(new Color4(hot.Rf, hot.Gf, hot.Bf, Math.Clamp(0.98f * lineAlpha, 0f, 1f)));
+
+            for (int ci = 0; ci < revealedCount; ci++)
+            {
+                var (off, len) = clusters[ci];
+                var regions = layout.HitTestTextRange((uint)off, (uint)len, origin.X, origin.Y);
+                bool isTipCluster = !isHolding && ci == revealedCount - 1;
+
+                foreach (var r in regions)
+                {
+                    var clip = new Rect(r.Left - 4f, r.Top - 8f, r.Width + 8f, r.Height + 16f);
+                    ctx.Canvas.PushAxisAlignedClip(clip, AntialiasMode.PerPrimitive);
+
+                    // Soft bloom halo + unblur thickening
+                    float o = 1.6f + blurAmount * 2.5f;
+                    ctx.Canvas.DrawTextLayout(origin + new Vector2(-o, 0), layout, glowBrush, DrawTextOptions.None);
+                    ctx.Canvas.DrawTextLayout(origin + new Vector2(o, 0), layout, glowBrush, DrawTextOptions.None);
+                    ctx.Canvas.DrawTextLayout(origin + new Vector2(0, -o), layout, glowBrush, DrawTextOptions.None);
+                    ctx.Canvas.DrawTextLayout(origin + new Vector2(0, o), layout, glowBrush, DrawTextOptions.None);
+                    ctx.Canvas.DrawTextLayout(origin, layout, coreBrush, DrawTextOptions.None);
+
+                    ctx.Canvas.PopAxisAlignedClip();
+
+                    // Glowing pen spark dot trailing the newest revealed Telugu/Hindi cluster.
+                    if (isTipCluster)
+                    {
+                        var tip = new Vector2(r.Left + r.Width * 0.92f, r.Top + r.Height * 0.45f);
+                        using var outer = ctx.Canvas.CreateSolidColorBrush(new Color4(col.Rf, col.Gf, col.Bf, 0.34f * lineAlpha));
+                        using var spark = ctx.Canvas.CreateSolidColorBrush(new Color4(1f, 1f, 1f, 0.95f * lineAlpha));
+                        ctx.Canvas.FillEllipse(new Ellipse(tip, 16f, 16f), outer);
+                        ctx.Canvas.FillEllipse(new Ellipse(tip, 4.5f, 4.5f), spark);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void DrawStaticCaption(
+        in D2DRenderContext ctx,
+        string text,
+        float cx,
+        float cy,
+        float maxW,
+        float size,
+        float alpha,
+        bool isBody)
+    {
+        if (string.IsNullOrWhiteSpace(text) || alpha <= 0.01f)
             return;
 
-        float maxLen = word.TotalLength * Math.Clamp(progress, 0f, 1f);
-        var origin = new Vector2(word.OffsetX, word.OffsetY + yShift);
+        string family = ctx.Fonts?.PickFamilyForText(text, isDisplay: !isBody) ?? BundledFonts.DisplayLatin;
+        using var fmt = ctx.Fonts is not null
+            ? ctx.Fonts.CreateFormat(family, Math.Max(14f, size), FontWeight.Normal, TextAlignment.Center, ParagraphAlignment.Center, WordWrapping.Wrap)
+            : ctx.DWrite.CreateTextFormat(family, null, FontWeight.Normal, FontStyle.Normal, FontStretch.Normal, Math.Max(14f, size), "");
 
-        using var bloomBrush = canvas.CreateSolidColorBrush(new Color4(color.Rf, color.Gf, color.Bf, 0.24f * alpha));
-        using var glowBrush = canvas.CreateSolidColorBrush(new Color4(color.Rf, color.Gf, color.Bf, 0.65f * alpha));
-        using var coreBrush = canvas.CreateSolidColorBrush(new Color4(1f, 1f, 1f, 0.98f * alpha));
-
-        float bloomW = word.IsHershey ? 12f : 7f;
-        float glowW = word.IsHershey ? 5.5f : 3.4f;
-        float coreW = word.IsHershey ? 2.1f : 1.3f;
-
-        DrawPartialStrokes(canvas, word.Strokes, origin, maxLen, bloomBrush, bloomW);
-        DrawPartialStrokes(canvas, word.Strokes, origin, maxLen, glowBrush, glowW);
-        DrawPartialStrokes(canvas, word.Strokes, origin, maxLen, coreBrush, coreW);
+        var rect = new Rect(cx - maxW * 0.5f, cy - size * 1.1f, maxW, size * 2.2f);
+        using var shadow = ctx.Canvas.CreateSolidColorBrush(new Color4(0f, 0f, 0f, 0.45f * alpha));
+        using var brush = ctx.Canvas.CreateSolidColorBrush(new Color4(1f, 1f, 1f, alpha));
+        ctx.Canvas.DrawText(text, fmt, new Rect(rect.X, rect.Y + 2f, rect.Width, rect.Height), shadow);
+        ctx.Canvas.DrawText(text, fmt, rect, brush);
     }
 
-    private void DrawPartialStrokes(
-        ID2D1DeviceContext canvas,
-        List<Vector2[]> strokes,
-        Vector2 origin,
-        float maxLen,
-        ID2D1SolidColorBrush brush,
-        float width)
+    internal static float FitFontSize(in D2DRenderContext ctx, string text, string family, float startSize, float maxW, int maxLines)
     {
-        float remaining = maxLen;
-        foreach (var stroke in strokes)
+        float size = startSize;
+        while (size > 22f)
         {
-            if (remaining <= 0f)
+            using var fmt = ctx.Fonts is not null
+                ? ctx.Fonts.CreateFormat(family, size, FontWeight.SemiBold, TextAlignment.Center, ParagraphAlignment.Near, WordWrapping.Wrap)
+                : ctx.DWrite.CreateTextFormat(family, null, FontWeight.SemiBold, FontStyle.Normal, FontStretch.Normal, size, "");
+            using var layout = ctx.DWrite.CreateTextLayout(text, fmt, maxW, 500f);
+            if (layout.Metrics.LineCount <= maxLines && layout.Metrics.Width <= maxW + 2f)
+                return size;
+            size -= 3f;
+        }
+        return size;
+    }
+
+    private static IReadOnlyList<LyricWord> EnsureWords(LyricLine line) =>
+        line.Words is { Count: > 0 } w
+            ? w
+            : LyricsTimeline.WithEstimatedWords([line])[0].Words ?? [];
+
+    private static int FindNeighborNonEmpty(IReadOnlyList<LyricLine> lines, int start, int dir)
+    {
+        for (int i = start; i >= 0 && i < lines.Count; i += dir)
+        {
+            if (!string.IsNullOrWhiteSpace(lines[i].Text))
+                return i;
+        }
+        return -1;
+    }
+
+    private void EnsureStrokeStyle(ID2D1DeviceContext canvas)
+    {
+        if (_roundStroke is not null)
+            return;
+
+        using var factory = canvas.Factory;
+        _roundStroke = factory.CreateStrokeStyle(new StrokeStyleProperties
+        {
+            StartCap = CapStyle.Round,
+            EndCap = CapStyle.Round,
+            LineJoin = LineJoin.Round
+        });
+    }
+
+    private static ID2D1PathGeometry BuildFullLineGeometry(ID2D1Factory factory, List<PreparedWordStroke> words)
+    {
+        var geom = factory.CreatePathGeometry();
+        using var sink = geom.Open();
+        foreach (var pw in words)
+        {
+            var origin = new Vector2(pw.OffsetX, pw.OffsetY);
+            bool open = false;
+            Vector2 lastEnd = default;
+            foreach (var seg in pw.Segments)
+            {
+                Vector2 a = seg.A + origin;
+                Vector2 b = seg.B + origin;
+                if (!open || Vector2.DistanceSquared(a, lastEnd) > 0.25f)
+                {
+                    if (open) sink.EndFigure(FigureEnd.Open);
+                    sink.BeginFigure(a, FigureBegin.Hollow);
+                    open = true;
+                }
+                sink.AddLine(b);
+                lastEnd = b;
+            }
+            if (open) sink.EndFigure(FigureEnd.Open);
+        }
+        sink.Close();
+        return geom;
+    }
+
+    private static ID2D1PathGeometry? BuildPartialWordGeometry(
+        ID2D1Factory factory,
+        PreparedWordStroke word,
+        Vector2 origin,
+        float targetTime,
+        out Vector2? tip)
+    {
+        tip = null;
+        if (word.Segments.Count == 0 || targetTime <= 0f)
+            return null;
+
+        var geom = factory.CreatePathGeometry();
+        using var sink = geom.Open();
+        bool open = false;
+        bool any = false;
+        Vector2 lastEnd = default;
+
+        foreach (var seg in word.Segments)
+        {
+            if (seg.StartT > targetTime)
                 break;
 
-            for (int i = 1; i < stroke.Length; i++)
-            {
-                Vector2 a = stroke[i - 1] + origin;
-                Vector2 b = stroke[i] + origin;
-                float segLen = Vector2.Distance(a, b);
-                if (segLen <= 0.001f)
-                    continue;
+            Vector2 a = seg.A + origin;
+            Vector2 b = seg.EndT <= targetTime
+                ? seg.B + origin
+                : Vector2.Lerp(seg.A, seg.B, Math.Clamp((targetTime - seg.StartT) / Math.Max(0.0001f, seg.EndT - seg.StartT), 0f, 1f)) + origin;
 
-                if (segLen <= remaining)
-                {
-                    canvas.DrawLine(a, b, brush, width, _roundStroke);
-                    remaining -= segLen;
-                }
-                else
-                {
-                    float frac = remaining / segLen;
-                    Vector2 end = Vector2.Lerp(a, b, frac);
-                    canvas.DrawLine(a, end, brush, width, _roundStroke);
-                    remaining = 0f;
-                    break;
-                }
+            if (!open || Vector2.DistanceSquared(a, lastEnd) > 0.25f)
+            {
+                if (open) sink.EndFigure(FigureEnd.Open);
+                sink.BeginFigure(a, FigureBegin.Hollow);
+                open = true;
             }
-        }
-    }
-
-    private void EnsureResources(ID2D1DeviceContext canvas, IDWriteFactory dwrite, float h)
-    {
-        if (_indicFormat is null)
-        {
-            float size = Math.Clamp(h * 0.072f, 36f, 68f);
-            _indicFormat = dwrite.CreateTextFormat("Segoe UI", null, FontWeight.SemiBold, FontStyle.Normal, FontStretch.Normal, size, "");
-            _indicFormat.TextAlignment = TextAlignment.Leading;
-            _indicFormat.ParagraphAlignment = ParagraphAlignment.Near;
-            _indicFormat.WordWrapping = WordWrapping.NoWrap;
+            sink.AddLine(b);
+            lastEnd = b;
+            tip = b;
+            any = true;
         }
 
-        if (_roundStroke is null)
+        if (open) sink.EndFigure(FigureEnd.Open);
+        sink.Close();
+        if (!any)
         {
-            using var factory = canvas.Factory;
-            var props = new StrokeStyleProperties
-            {
-                StartCap = CapStyle.Round,
-                EndCap = CapStyle.Round,
-                LineJoin = LineJoin.Round
-            };
-            _roundStroke = factory.CreateStrokeStyle(props);
+            geom.Dispose();
+            return null;
         }
+        return geom;
     }
 }

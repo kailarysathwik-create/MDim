@@ -48,3 +48,17 @@ The original Hershey font coordinate data produced at the U.S. National Bureau
 of Standards / Naval Weapons Laboratory is in the **public domain** and may be
 freely used with historical acknowledgment.
 
+---
+
+## Bundled Fonts (SIL Open Font License 1.1)
+
+Full license texts are bundled alongside the font files in
+`src/MDim.Overlay/Assets/Fonts/*-OFL.txt`:
+- **Sora** (Latin display / Big Line & Bubbles)
+- **Sacramento** (English cursive handwriting + generated centre-line strokes `sacramento-centerlines.json`)
+- **Ramabhadra** (Telugu display)
+- **Mandali** (Telugu body)
+- **Kalam** (Hindi / Devanagari)
+- **JetBrains Mono** (ASCII / monospace styles & glyph atlas)
+
+

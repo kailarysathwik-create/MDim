@@ -11,6 +11,15 @@ using MDim.Overlay.Windowing;
 
 Console.OutputEncoding = Encoding.UTF8;
 
+if (args.Contains("--preview-shots", StringComparer.OrdinalIgnoreCase))
+{
+    string outDir = GetStringArg(args, "--preview-shots", Path.Combine(Environment.CurrentDirectory, "preview-shots"));
+    var shots = await PreviewShotRenderer.RenderAllAsync(outDir);
+    foreach (var (path, label) in shots)
+        Console.WriteLine($"SAVED: {path} ({label})");
+    return;
+}
+
 if (args.Contains("--demo", StringComparer.OrdinalIgnoreCase))
 {
     RunDemoOverlay(args);
@@ -96,7 +105,7 @@ static void RunDemoOverlay(string[] args)
 
     var monitor = MonitorHelper.ResolveMonitor(monitorIndex);
     var demoLyrics = DemoTrackProvider.CreateDemoLyrics();
-    var sw = Stopwatch.StartNew();
+    Stopwatch? sw = null;
 
     Console.WriteLine($"MDim Demo — {DemoTrackProvider.Title} | light={lightId} | lyric={lyricId}");
     Console.WriteLine(seconds > 0 ? $"Auto-closing in {seconds:F1}s..." : "Press Ctrl+C to exit.");
@@ -123,7 +132,11 @@ static void RunDemoOverlay(string[] args)
         s.Color1 = DemoTrackProvider.Palette.C1;
         s.Color2 = DemoTrackProvider.Palette.C2;
         s.Lyrics = demoLyrics;
-        s.SongPositionProvider = () => (startAt + sw.Elapsed.TotalSeconds) % DemoTrackProvider.DurationSeconds;
+        s.SongPositionProvider = () =>
+        {
+            sw ??= Stopwatch.StartNew();
+            return (startAt + sw.Elapsed.TotalSeconds) % DemoTrackProvider.DurationSeconds;
+        };
     });
     renderer.Start();
 
@@ -133,6 +146,7 @@ static void RunDemoOverlay(string[] args)
         exit.Wait();
 
     audio.Stop();
+    Console.WriteLine(renderer.Sync.FormatSummary());
     Console.WriteLine("Demo closed.");
 }
 
@@ -215,7 +229,7 @@ static async Task RunLiveOverlayAsync(string[] args)
                     s.Lyrics = doc;
                 });
 
-                Console.WriteLine($"[{snap.State}] {snap.FormatSummary()}  colors={c0.ToHex()} {c1.ToHex()} {c2.ToHex()}  lyrics={doc.Kind} ({doc.Lines.Count} lines, {doc.Source})");
+                Console.WriteLine($"[{snap.State}] [{snap.FriendlyPlayerName}] {snap.FormatSummary()}  colors={c0.ToHex()} {c1.ToHex()} {c2.ToHex()}  lyrics={doc.Kind} ({doc.Lines.Count} lines, {doc.Source})");
             }
         }
     }
@@ -244,6 +258,7 @@ static async Task RunLiveOverlayAsync(string[] args)
     }
 
     audio.Stop();
+    Console.WriteLine(renderer.Sync.FormatSummary());
     Console.WriteLine("Live overlay closed.");
 }
 

@@ -33,6 +33,21 @@ public sealed record NowPlayingSnapshot(
     public TimeSpan GetExtrapolatedPosition(DateTimeOffset now) =>
         PlaybackClock.Extrapolate(Position, PositionUpdatedAt, now, Duration, IsPlaying);
 
+    public string FriendlyPlayerName => DetectFriendlyPlayer(SourceAppId);
+
+    public static string DetectFriendlyPlayer(string? appId)
+    {
+        if (string.IsNullOrWhiteSpace(appId))
+            return "System Audio";
+        if (appId.Contains("Spotify", StringComparison.OrdinalIgnoreCase))
+            return "Spotify";
+        if (appId.Contains("AppleMusic", StringComparison.OrdinalIgnoreCase) ||
+            appId.Contains("Apple.Music", StringComparison.OrdinalIgnoreCase) ||
+            appId.Contains("iTunes", StringComparison.OrdinalIgnoreCase))
+            return "Apple Music";
+        return appId;
+    }
+
     public string FormatSummary() =>
         HasTrack
             ? (string.IsNullOrWhiteSpace(Artist) ? Title : $"{Artist} - {Title}")

@@ -101,30 +101,33 @@ public sealed class AsciiTypeLyricStyle : ID2DLyricStyle
             atlas.EndBatch(ctx.Canvas, prevMode);
         }
 
-        // Render any non-ASCII (Telugu, Hindi, etc.) lines via DirectWrite on the same anchor grid.
-        if (_fallbackFormat is not null)
+        // Render any non-ASCII (Telugu, Hindi, etc.) lines via bundled Ramabhadra/Mandali/Kalam.
+        for (int row = 0; row < history.Count; row++)
         {
-            for (int row = 0; row < history.Count; row++)
-            {
-                var (line, _) = history[row];
-                if (string.IsNullOrWhiteSpace(line.Text) || IsAsciiOnly(line.Text))
-                    continue;
+            var (line, _) = history[row];
+            if (string.IsNullOrWhiteSpace(line.Text) || IsAsciiOnly(line.Text))
+                continue;
 
-                int age = history.Count - 1 - row;
-                bool isCurrent = age == 0;
-                float y = anchorY - age * lineSpacing;
-                float alpha = isCurrent ? 0.96f : Math.Clamp(0.55f - age * 0.16f, 0.12f, 0.55f);
-                string text = isCurrent
-                    ? $"> {ComputeTypedText(line, frame.WordIndex, frame.WordProgress)}{(cursorOn ? "_" : "")}"
-                    : $"  {line.Text}";
+            int age = history.Count - 1 - row;
+            bool isCurrent = age == 0;
+            float y = anchorY - age * lineSpacing;
+            float alpha = isCurrent ? 0.96f : Math.Clamp(0.55f - age * 0.16f, 0.12f, 0.55f);
+            string text = isCurrent
+                ? $"> {ComputeTypedText(line, frame.WordIndex, frame.WordProgress)}{(cursorOn ? "_" : "")}"
+                : $"  {line.Text}";
 
-                var col = isCurrent ? RgbColor.Lerp(frame.Color0, RgbColor.White, 0.62f) : RgbColor.White;
-                var rect = new Rect(anchorX, y, w * 0.78f, lineSpacing);
-                using var shadow = ctx.Canvas.CreateSolidColorBrush(new Color4(0f, 0f, 0f, 0.55f * alpha));
-                using var brush = ctx.Canvas.CreateSolidColorBrush(new Color4(col.Rf, col.Gf, col.Bf, alpha));
-                ctx.Canvas.DrawText(text, _fallbackFormat, new Rect(rect.X, rect.Y + 2f, rect.Width, rect.Height), shadow);
-                ctx.Canvas.DrawText(text, _fallbackFormat, rect, brush);
-            }
+            string fam = ctx.Fonts?.PickFamilyForText(line.Text, isDisplay: isCurrent) ?? BundledFonts.TeluguBody;
+            float size = Math.Clamp(h * 0.036f, 20f, 34f);
+            using var fmt = ctx.Fonts is not null
+                ? ctx.Fonts.CreateFormat(fam, size, FontWeight.Normal, TextAlignment.Leading, ParagraphAlignment.Near, WordWrapping.Wrap)
+                : _fallbackFormat!;
+
+            var col = isCurrent ? RgbColor.Lerp(frame.Color0, RgbColor.White, 0.62f) : RgbColor.White;
+            var rect = new Rect(anchorX, y, w * 0.70f, lineSpacing);
+            using var shadow = ctx.Canvas.CreateSolidColorBrush(new Color4(0f, 0f, 0f, 0.55f * alpha));
+            using var brush = ctx.Canvas.CreateSolidColorBrush(new Color4(col.Rf, col.Gf, col.Bf, alpha));
+            ctx.Canvas.DrawText(text, fmt, new Rect(rect.X, rect.Y + 2f, rect.Width, rect.Height), shadow);
+            ctx.Canvas.DrawText(text, fmt, rect, brush);
         }
     }
 

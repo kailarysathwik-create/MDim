@@ -18,6 +18,9 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Assets\scripts.jhf" />
+    <EmbeddedResource Include="Assets\Fonts\*.ttf" />
+    <EmbeddedResource Include="Assets\Fonts\*.txt" />
+    <EmbeddedResource Include="Assets\Fonts\sacramento-centerlines.json" />
   </ItemGroup>
 
   <ItemGroup>

@@ -8,6 +8,7 @@ public readonly record struct D2DRenderContext(
     ID2D1DeviceContext Canvas,
     IDWriteFactory DWrite,
     GlyphAtlas? Atlas,
+    BundledFonts? Fonts,
     StyleFrameContext Frame);
 
 public interface ID2DLightStyle : ILightStyle

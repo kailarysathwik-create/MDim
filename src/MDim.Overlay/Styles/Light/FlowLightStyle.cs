@@ -139,7 +139,7 @@ public sealed class FlowLightStyle : ID2DLightStyle
             LayerOptions = LayerOptions1.None
         };
 
-        canvas.PushLayer(layerParams, null);
+        canvas.PushLayer(layerParams, null!);
         canvas.FillRectangle(rect, colorBrush);
         canvas.PopLayer();
     }

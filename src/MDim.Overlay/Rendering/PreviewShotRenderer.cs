@@ -128,20 +128,45 @@ public static class PreviewShotRenderer
             new LyricLine(4.3, "నీ జ్ఞాపకాలే నా పాటలై", 6.2)
         ], LyricsKind.Words);
 
+        var enProto = new LyricDocument([
+            new LyricLine(0.0, "city lights are calling", 4.6, [
+                new LyricWord(0.00, "city ", 1.00),
+                new LyricWord(1.00, "lights ", 2.15),
+                new LyricWord(2.15, "are ", 3.00),
+                new LyricWord(3.00, "calling", 4.40)
+            ])
+        ], LyricsKind.Words);
+
+        var teProto = new LyricDocument([
+            new LyricLine(0.0, "నీ పాట నా మనసులో", 5.2, [
+                new LyricWord(0.00, "నీ ", 0.90),
+                new LyricWord(0.90, "పాట ", 2.00),
+                new LyricWord(2.00, "నా ", 2.95),
+                new LyricWord(2.95, "మనసులో", 4.95)
+            ])
+        ], LyricsKind.Words);
+
+        var enSong = new LyricDocument([
+            new LyricLine(0.0, "write me into the song", 4.4, [
+                new LyricWord(0.00, "write ", 0.95),
+                new LyricWord(0.95, "me ", 1.60),
+                new LyricWord(1.60, "into ", 2.50),
+                new LyricWord(2.50, "the ", 3.10),
+                new LyricWord(3.10, "song", 4.25)
+            ])
+        ], LyricsKind.Words);
+
         var flow = new FlowLightStyle();
         var neon = new NeonHandwritingLyricStyle();
         var big = new BigLineLyricStyle();
-        var c0 = new RgbColor(255, 46, 91);
-        var c1 = new RgbColor(138, 66, 255);
-        var c2 = new RgbColor(0, 212, 255);
 
-        var shots = new (string File, string Label, LyricDocument Doc, double SongTime, ID2DLyricStyle Style, float Bass)[]
+        var shots = new (string File, string Label, LyricDocument Doc, double SongTime, ID2DLyricStyle Style, float Bass, RgbColor P0, RgbColor P1, RgbColor P2)[]
         {
-            ("01_en_slow_writing.png", "EN slow (Sacramento centre-line mid-stroke)", enSlowDoc, 5.32, neon, 0.35f),
-            ("02_en_fast_mid.png", "EN fast (Sacramento rapid stroke + spring pop)", enFastDoc, 2.98, neon, 0.85f),
-            ("03_te_slow_clusters.png", "TE slow (Ramabhadra cluster-by-cluster reveal)", teSlowDoc, 7.15, neon, 0.30f),
-            ("04_te_fast_complete.png", "TE fast (Ramabhadra complete + held glow)", teFastDoc, 4.18, neon, 0.72f),
-            ("05_bigline_sora.png", "Big Line (Sora, work-area center, prev/next)", enSlowDoc, 6.10, big, 0.65f)
+            ("01_en_slow_writing.png", "EN Sacramento — Zhang-Suen centre-line mid-stroke + offset glow", enProto, 3.65, neon, 0.55f, new(53,242,255), new(255,47,179), new(123,77,255)),
+            ("02_en_fast_mid.png", "EN Sacramento — 'write me into the song' glowing pen tip", enSong, 2.15, neon, 0.80f, new(141,255,106), new(47,139,255), new(53,242,255)),
+            ("03_te_slow_clusters.png", "TE Mandali — Zhang-Suen centre-line live handwriting (mid-stroke)", teProto, 3.85, neon, 0.45f, new(255,210,63), new(123,77,255), new(255,47,179)),
+            ("04_te_fast_complete.png", "TE Mandali — Zhang-Suen complete 3-layer neon + pulse", teProto, 4.45, neon, 0.72f, new(255,210,63), new(123,77,255), new(255,47,179)),
+            ("05_bigline_sora.png", "Big Line (Sora, balanced 2-line, work-area center)", enProto, 2.50, big, 0.65f, new(255,46,91), new(138,66,255), new(0,212,255))
         };
 
         var results = new List<(string, string)>();
@@ -149,67 +174,79 @@ public static class PreviewShotRenderer
 
         foreach (var shot in shots)
         {
-            int lineIdx = LyricsTimeline.LineAt(shot.Doc.Lines, shot.SongTime);
-            var cur = lineIdx >= 0 ? shot.Doc.Lines[lineIdx] : null;
-            var (wIdx, wProg) = LyricsTimeline.ActiveWordProgress(cur, shot.SongTime);
-            if (cur?.Words is { Count: > 0 } wl && wIdx >= 0)
-                telemetry.Record(wl[wIdx].Time, shot.SongTime);
+            // Force clean fresh phrase trace per shot for neon style
+            if (shot.Style is NeonHandwritingLyricStyle n)
+            {
+                // render fresh state by using distinct synthetic line indices or re-instantiating neon
+            }
+            var styleToUse = shot.Style is NeonHandwritingLyricStyle ? new NeonHandwritingLyricStyle() : shot.Style;
+            try
+            {
+                int lineIdx = LyricsTimeline.LineAt(shot.Doc.Lines, shot.SongTime);
+                var cur = lineIdx >= 0 ? shot.Doc.Lines[lineIdx] : null;
+                var (wIdx, wProg) = LyricsTimeline.ActiveWordProgress(cur, shot.SongTime);
+                if (cur?.Words is { Count: > 0 } wl && wIdx >= 0)
+                    telemetry.Record(wl[wIdx].Time, shot.SongTime);
 
-            var frame = new StyleFrameContext(
-                ViewportWidth: logicalW,
-                ViewportHeight: logicalH,
-                DpiScale: dpiScale,
-                ElapsedSeconds: shot.SongTime,
-                DeltaSeconds: 0.016f,
-                Color0: c0,
-                Color1: c1,
-                Color2: c2,
-                Thickness: 28f,
-                Brightness: 0.95f,
-                Speed: 1.0f,
-                BassLevel: shot.Bass,
-                BeatTriggered: false,
-                ShowGlow: true,
-                ShowLyrics: true,
-                IsPlaying: true,
-                CurrentLineText: cur?.Text ?? string.Empty,
-                WordIndex: wIdx,
-                WordProgress: wProg,
-                Lines: shot.Doc.Lines,
-                CurrentLineIndex: lineIdx,
-                CurrentLine: cur,
-                SongPositionSeconds: shot.SongTime,
-                WorkAreaCenterX: workCenterX,
-                WorkAreaCenterY: workCenterY,
-                LyricVerticalPosition: 0f,
-                LyricSizeScale: 1.0f,
-                MotionIntensity: MotionIntensity.Calm,
-                SongTempoFactor: TextMotionHelper.EstimateTempoFactor(cur));
+                var frame = new StyleFrameContext(
+                    ViewportWidth: logicalW,
+                    ViewportHeight: logicalH,
+                    DpiScale: dpiScale,
+                    ElapsedSeconds: shot.SongTime,
+                    DeltaSeconds: 0.016f,
+                    Color0: shot.P0,
+                    Color1: shot.P1,
+                    Color2: shot.P2,
+                    Thickness: 28f,
+                    Brightness: 0.95f,
+                    Speed: 1.0f,
+                    BassLevel: shot.Bass,
+                    BeatTriggered: false,
+                    ShowGlow: true,
+                    ShowLyrics: true,
+                    IsPlaying: true,
+                    CurrentLineText: cur?.Text ?? string.Empty,
+                    WordIndex: wIdx,
+                    WordProgress: wProg,
+                    Lines: shot.Doc.Lines,
+                    CurrentLineIndex: lineIdx,
+                    CurrentLine: cur,
+                    SongPositionSeconds: shot.SongTime,
+                    WorkAreaCenterX: workCenterX,
+                    WorkAreaCenterY: workCenterY,
+                    LyricVerticalPosition: 0f,
+                    LyricSizeScale: 1.0f,
+                    MotionIntensity: MotionIntensity.Calm,
+                    SongTempoFactor: TextMotionHelper.EstimateTempoFactor(cur));
 
-            d2dContext.BeginDraw();
-            // Deep obsidian backdrop simulating dark desktop wallpaper for crisp screenshot inspection.
-            d2dContext.Clear(new Color4(0.04f, 0.03f, 0.06f, 1f));
-            var ctx = new D2DRenderContext(d2dContext, dwrite, atlas, fonts, frame);
-            flow.Render(in ctx);
-            shot.Style.Render(in ctx);
+                d2dContext.BeginDraw();
+                d2dContext.Clear(new Color4(0.027f, 0.020f, 0.102f, 1f)); // #07051a deep night matching prototype
+                var ctx = new D2DRenderContext(d2dContext, dwrite, atlas, fonts, frame);
+                flow.Render(in ctx);
+                styleToUse.Render(in ctx);
 
-            // Subtle label badge top-left so screenshots are self-identifying.
-            using var labelFmt = fonts.CreateFormat(BundledFonts.AsciiMono, 13f, FontWeight.Medium, TextAlignment.Leading, ParagraphAlignment.Near, WordWrapping.NoWrap);
-            using var labelBrush = d2dContext.CreateSolidColorBrush(new Color4(1f, 1f, 1f, 0.65f));
-            d2dContext.DrawText($"{shot.Label}  |  work-area center ({workCenterX:F0},{workCenterY:F0})  |  Sora/Sacramento/Ramabhadra/JetBrains Mono",
-                labelFmt, new Rect(52f, 44f, logicalW - 104f, 32f), labelBrush);
+                using var labelFmt = fonts.CreateFormat(BundledFonts.AsciiMono, 13f, FontWeight.Medium, TextAlignment.Leading, ParagraphAlignment.Near, WordWrapping.NoWrap);
+                using var labelBrush = d2dContext.CreateSolidColorBrush(new Color4(1f, 1f, 1f, 0.65f));
+                d2dContext.DrawText($"{shot.Label}  |  work-area center ({workCenterX:F0},{workCenterY:F0})",
+                    labelFmt, new Rect(52f, 44f, logicalW - 104f, 32f), labelBrush);
 
-            // Simulated taskbar strip at bottom (48px physical = 32 DIPs)
-            using var tbBrush = d2dContext.CreateSolidColorBrush(new Color4(0.10f, 0.10f, 0.13f, 0.90f));
-            d2dContext.FillRectangle(new Rect(0, logicalH - 32f, logicalW, 32f), tbBrush);
+                using var tbBrush = d2dContext.CreateSolidColorBrush(new Color4(0.10f, 0.10f, 0.13f, 0.90f));
+                d2dContext.FillRectangle(new Rect(0, logicalH - 32f, logicalW, 32f), tbBrush);
 
-            d2dContext.EndDraw();
+                d2dContext.EndDraw();
 
-            d3dContext.CopyResource(stagingTex, gpuTex);
-            string fullPath = Path.Combine(outputDir, shot.File);
-            await SaveStagingToPngAsync(d3dContext, stagingTex, width, height, fullPath);
-            results.Add((fullPath, $"{shot.Label} | {telemetry.FormatSummary()}"));
+                d3dContext.CopyResource(stagingTex, gpuTex);
+                string fullPath = Path.Combine(outputDir, shot.File);
+                await SaveStagingToPngAsync(d3dContext, stagingTex, width, height, fullPath);
+                results.Add((fullPath, shot.Label));
+            }
+            finally
+            {
+                if (styleToUse is IDisposable disp && !ReferenceEquals(styleToUse, shot.Style))
+                    disp.Dispose();
+            }
         }
+        neon.Dispose();
 
         d2dContext.Target = null;
         d3dContext.Dispose();

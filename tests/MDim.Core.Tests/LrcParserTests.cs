@@ -89,8 +89,21 @@ public sealed class LrcParserTests
         Assert.Equal(10.0, a.Words[0].Time, 4);
         for (int i = 1; i < a.Words.Count; i++)
             Assert.True(a.Words[i].Time > a.Words[i - 1].Time);
-        Assert.True(a.Words[3].Time < 12.0);
+        Assert.True(a.Words[3].Time < 13.0);
         Assert.Single(b.Words!);
+    }
+
+    [Fact]
+    public void EstimatedWordsAdaptToSlowSongPace()
+    {
+        var lines = LyricsTimeline.WithEstimatedWords(LrcParser.Parse(
+            "[00:00.00]one two three four\n" +
+            "[00:05.00]five six seven eight\n" +
+            "[00:10.00]nine ten eleven twelve\n"));
+
+        // Slow 5s/line song should stretch words smoothly across ~4.7s instead of finishing at 1.5s.
+        Assert.True(lines[0].Words![3].Time > 3.2);
+        Assert.True(lines[0].EndTime!.Value > 4.4 && lines[0].EndTime!.Value < 5.0);
     }
 
     [Fact]

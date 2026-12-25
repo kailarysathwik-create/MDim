@@ -61,12 +61,15 @@ public static partial class LyricsTimeline
     }
 
     /// <summary>
-    /// Ensures every non-empty line has word timestamps, estimating at a natural singing pace
-    /// when real word sync is absent (never stretching across long instrumental gaps).
+    /// Ensures every non-empty line has word timestamps matched to the song's real pace.
+    /// Computes median seconds-per-word across neighboring lines so slow ballads stretch smoothly
+    /// and fast tracks highlight briskly, while still capping truly long instrumental breaks.
+    /// Uses grapheme cluster length so Indic scripts (Telugu/Hindi) are weighted fairly.
     /// </summary>
     public static List<LyricLine> WithEstimatedWords(IReadOnlyList<LyricLine> lines)
     {
         var result = new List<LyricLine>(lines.Count);
+        double songSecPerWord = EstimateSongSecondsPerWord(lines);
 
         for (int i = 0; i < lines.Count; i++)
         {
@@ -88,16 +91,18 @@ public static partial class LyricsTimeline
                 continue;
             }
 
-            double nextTime = i + 1 < lines.Count ? lines[i + 1].Time : line.Time + 6.0;
-            double lineEnd = line.EndTime ?? nextTime;
-            double pace = Math.Max(1.1, parts.Count * 0.38);
-            double span = Math.Max(0.4, Math.Min(Math.Max(0.4, lineEnd - line.Time), pace) * 0.92);
+            double nextTime = i + 1 < lines.Count ? lines[i + 1].Time : line.Time + Math.Max(3.5, parts.Count * songSecPerWord);
+            double rawGap = Math.Max(0.4, (line.EndTime ?? nextTime) - line.Time);
+            // Allow normal sung lines to match the song's real median pace; cap true instrumental breaks.
+            double maxNaturalSpan = Math.Max(1.0, parts.Count * songSecPerWord * 1.45);
+            double span = Math.Max(0.4, Math.Min(rawGap, maxNaturalSpan) * 0.94);
 
             var weights = new double[parts.Count];
             double total = 0;
             for (int j = 0; j < parts.Count; j++)
             {
-                weights[j] = 1.0 + parts[j].Trim().Length * 0.18;
+                int clusters = new System.Globalization.StringInfo(parts[j].Trim()).LengthInTextElements;
+                weights[j] = 1.0 + Math.Max(1, clusters) * 0.22;
                 total += weights[j];
             }
 
@@ -116,6 +121,32 @@ public static partial class LyricsTimeline
         }
 
         return result;
+    }
+
+    private static double EstimateSongSecondsPerWord(IReadOnlyList<LyricLine> lines)
+    {
+        var samples = new List<double>();
+        for (int i = 0; i < lines.Count - 1; i++)
+        {
+            var cur = lines[i];
+            if (string.IsNullOrWhiteSpace(cur.Text))
+                continue;
+
+            double gap = lines[i + 1].Time - cur.Time;
+            if (gap < 0.6 || gap > 14.0)
+                continue;
+
+            int wc = AfterWhitespaceRegex().Split(cur.Text).Count(p => !string.IsNullOrWhiteSpace(p));
+            if (wc >= 2)
+                samples.Add(gap / wc);
+        }
+
+        if (samples.Count == 0)
+            return 0.52;
+
+        samples.Sort();
+        double median = samples[samples.Count / 2];
+        return Math.Clamp(median, 0.24, 1.35);
     }
 
     public static int WordsAt(LyricLine? line, double timeSeconds)

@@ -1,12 +1,21 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using MDim.Core.Audio;
+using MDim.Core.Lyrics;
 using MDim.Core.Media;
 using MDim.Core.Palette;
+using MDim.Core.Preview;
 using MDim.Overlay.Rendering;
 using MDim.Overlay.Windowing;
 
 Console.OutputEncoding = Encoding.UTF8;
+
+if (args.Contains("--demo", StringComparer.OrdinalIgnoreCase))
+{
+    RunDemoOverlay(args);
+    return;
+}
 
 if (args.Contains("--live", StringComparer.OrdinalIgnoreCase))
 {
@@ -73,11 +82,66 @@ catch (OperationCanceledException)
 
 Console.WriteLine("\nStopped.");
 
+static void RunDemoOverlay(string[] args)
+{
+    MonitorHelper.EnablePerMonitorV2Dpi();
+    int monitorIndex = GetIntArg(args, "--monitor", 0);
+    string lightId = GetStringArg(args, "--style", "flow");
+    string lyricId = GetStringArg(args, "--lyric-style", "big-line");
+    float thickness = GetFloatArg(args, "--thickness", 30f);
+    float brightness = GetFloatArg(args, "--brightness", 0.9f);
+    float speed = GetFloatArg(args, "--speed", 1.0f);
+    double seconds = GetFloatArg(args, "--seconds", 0f);
+    double startAt = GetFloatArg(args, "--start-at", 0f);
+
+    var monitor = MonitorHelper.ResolveMonitor(monitorIndex);
+    var demoLyrics = DemoTrackProvider.CreateDemoLyrics();
+    var sw = Stopwatch.StartNew();
+
+    Console.WriteLine($"MDim Demo — {DemoTrackProvider.Title} | light={lightId} | lyric={lyricId}");
+    Console.WriteLine(seconds > 0 ? $"Auto-closing in {seconds:F1}s..." : "Press Ctrl+C to exit.");
+
+    using var exit = new ManualResetEventSlim(false);
+    Console.CancelKeyPress += (_, e) => { e.Cancel = true; exit.Set(); };
+
+    using var audio = new WasapiLoopbackAnalyzer();
+    audio.Start();
+
+    using var window = new OverlayWindow(monitor);
+    using var renderer = new OverlayRenderer(window, audioAnalyzer: audio);
+    renderer.UpdateState(s =>
+    {
+        s.IsActive = true;
+        s.ShowGlow = true;
+        s.ShowLyrics = true;
+        s.LightStyleId = lightId;
+        s.LyricStyleId = lyricId;
+        s.Thickness = thickness;
+        s.Brightness = brightness;
+        s.Speed = speed;
+        s.Color0 = DemoTrackProvider.Palette.C0;
+        s.Color1 = DemoTrackProvider.Palette.C1;
+        s.Color2 = DemoTrackProvider.Palette.C2;
+        s.Lyrics = demoLyrics;
+        s.SongPositionProvider = () => (startAt + sw.Elapsed.TotalSeconds) % DemoTrackProvider.DurationSeconds;
+    });
+    renderer.Start();
+
+    if (seconds > 0)
+        exit.Wait(TimeSpan.FromSeconds(seconds));
+    else
+        exit.Wait();
+
+    audio.Stop();
+    Console.WriteLine("Demo closed.");
+}
+
 static async Task RunLiveOverlayAsync(string[] args)
 {
     MonitorHelper.EnablePerMonitorV2Dpi();
     int monitorIndex = GetIntArg(args, "--monitor", 0);
     string styleId = GetStringArg(args, "--style", "flow");
+    string lyricId = GetStringArg(args, "--lyric-style", "big-line");
     float thickness = GetFloatArg(args, "--thickness", 32f);
     float brightness = GetFloatArg(args, "--brightness", 0.95f);
     float speed = GetFloatArg(args, "--speed", 1.0f);
@@ -85,9 +149,9 @@ static async Task RunLiveOverlayAsync(string[] args)
     bool alwaysOn = args.Contains("--always-on", StringComparer.OrdinalIgnoreCase);
 
     var monitor = MonitorHelper.ResolveMonitor(monitorIndex);
-    Console.WriteLine($"MDim M3 Live — {monitor.DisplayLabel} | style={styleId} | thickness={thickness:F0} | brightness={brightness:F2} | speed={speed:F2}");
+    Console.WriteLine($"MDim Live — {monitor.DisplayLabel} | light={styleId} | lyric={lyricId}");
     Console.WriteLine(alwaysOn
-        ? "Mode: always-on (glow stays active even when paused)."
+        ? "Mode: always-on (stays active even when paused)."
         : "Mode: auto-sleep (draws nothing when music is paused).");
     Console.WriteLine(seconds > 0 ? $"Auto-closing in {seconds:F1}s..." : "Press Ctrl+C to exit.");
 
@@ -95,18 +159,20 @@ static async Task RunLiveOverlayAsync(string[] args)
     if (seconds > 0)
         cts.CancelAfter(TimeSpan.FromSeconds(seconds));
 
-    Console.CancelKeyPress += (_, e) =>
-    {
-        e.Cancel = true;
-        cts.Cancel();
-    };
+    Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
 
     using var audio = new WasapiLoopbackAnalyzer();
     audio.Start();
 
+    using var lrclib = new LrclibClient();
     using var media = new GsmtcNowPlayingSource();
     using var window = new OverlayWindow(monitor);
     using var renderer = new OverlayRenderer(window, audioAnalyzer: audio);
+
+    renderer.UpdateState(s =>
+    {
+        s.SongPositionProvider = () => media.Current?.GetExtrapolatedPosition(DateTimeOffset.UtcNow).TotalSeconds ?? 0.0;
+    });
 
     string? lastTrackKey = null;
 
@@ -117,8 +183,9 @@ static async Task RunLiveOverlayAsync(string[] args)
         {
             s.IsActive = playing;
             s.ShowGlow = true;
-            s.ShowLyrics = false;
+            s.ShowLyrics = true;
             s.LightStyleId = styleId;
+            s.LyricStyleId = lyricId;
             s.Thickness = thickness;
             s.Brightness = brightness;
             s.Speed = speed;
@@ -128,19 +195,28 @@ static async Task RunLiveOverlayAsync(string[] args)
         if (snap is not null && !string.Equals(key, lastTrackKey, StringComparison.Ordinal))
         {
             lastTrackKey = key;
-            var (c0, c1, c2) = await ThumbnailColorReader.ExtractTripletAsync(snap.ThumbnailBytes, cts.Token);
-            renderer.UpdateState(s =>
-            {
-                s.Color0 = c0;
-                s.Color1 = c1;
-                s.Color2 = c2;
-            });
+            renderer.UpdateState(s => s.Lyrics = LyricDocument.Empty);
 
-            Console.WriteLine($"[{snap.State}] {snap.FormatSummary()}  colors={c0.ToHex()} {c1.ToHex()} {c2.ToHex()}");
-        }
-        else if (snap is not null)
-        {
-            Console.WriteLine($"[{snap.State}] {snap.FormatSummary()}");
+            var colorTask = ThumbnailColorReader.ExtractTripletAsync(snap.ThumbnailBytes, cts.Token);
+            var lyricsTask = lrclib.FetchLyricsAsync(snap, cts.Token);
+            await Task.WhenAll(colorTask, lyricsTask);
+
+            var (c0, c1, c2) = colorTask.Result;
+            var doc = lyricsTask.Result;
+
+            // Only apply if track hasn't changed while fetching.
+            if (string.Equals(lastTrackKey, key, StringComparison.Ordinal))
+            {
+                renderer.UpdateState(s =>
+                {
+                    s.Color0 = c0;
+                    s.Color1 = c1;
+                    s.Color2 = c2;
+                    s.Lyrics = doc;
+                });
+
+                Console.WriteLine($"[{snap.State}] {snap.FormatSummary()}  colors={c0.ToHex()} {c1.ToHex()} {c2.ToHex()}  lyrics={doc.Kind} ({doc.Lines.Count} lines, {doc.Source})");
+            }
         }
     }
 
@@ -187,11 +263,7 @@ static void RunOverlayDemo(string[] args)
     Console.WriteLine(seconds > 0 ? $"Auto-closing in {seconds:F1}s..." : "Press Ctrl+C to exit.");
 
     using var exit = new ManualResetEventSlim(false);
-    Console.CancelKeyPress += (_, e) =>
-    {
-        e.Cancel = true;
-        exit.Set();
-    };
+    Console.CancelKeyPress += (_, e) => { e.Cancel = true; exit.Set(); };
 
     using var audio = new WasapiLoopbackAnalyzer();
     if (!string.Equals(styleId, "still", StringComparison.OrdinalIgnoreCase))

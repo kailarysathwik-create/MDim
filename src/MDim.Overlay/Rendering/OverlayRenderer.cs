@@ -1,8 +1,10 @@
 using System.Diagnostics;
 using MDim.Core.Audio;
+using MDim.Core.Lyrics;
 using MDim.Core.Palette;
 using MDim.Core.Styles;
 using MDim.Overlay.Styles.Light;
+using MDim.Overlay.Styles.Lyric;
 using MDim.Overlay.Windowing;
 
 namespace MDim.Overlay.Rendering;
@@ -11,7 +13,9 @@ public sealed class OverlayRenderState
 {
     public bool IsActive { get; set; } = true;
     public bool ShowGlow { get; set; } = true;
-    public bool ShowLyrics { get; set; } = false;
+    public bool ShowLyrics { get; set; } = true;
+    public bool ShowObjects { get; set; } = true;
+    public float ObjectIntensity { get; set; } = 0.7f;
     public string LightStyleId { get; set; } = "flow";
     public string LyricStyleId { get; set; } = "big-line";
     public float Thickness { get; set; } = 32f;
@@ -20,6 +24,9 @@ public sealed class OverlayRenderState
     public RgbColor Color0 { get; set; } = PalettePresets.DefaultTriplet.C0;
     public RgbColor Color1 { get; set; } = PalettePresets.DefaultTriplet.C1;
     public RgbColor Color2 { get; set; } = PalettePresets.DefaultTriplet.C2;
+    public LyricDocument Lyrics { get; set; } = LyricDocument.Empty;
+    public double TimingOffsetSeconds { get; set; }
+    public Func<double>? SongPositionProvider { get; set; }
 
     public OverlayRenderState Clone() => (OverlayRenderState)MemberwiseClone();
 }
@@ -67,6 +74,7 @@ public sealed class OverlayRenderer : IDisposable
         registry.Register(new FlowLightStyle());
         registry.Register(new AsciiEdgeLightStyle());
         registry.Register(new StillLightStyle());
+        registry.Register(new BigLineLyricStyle());
         return registry;
     }
 
@@ -167,6 +175,12 @@ public sealed class OverlayRenderer : IDisposable
                 ? _audioAnalyzer.ReadFrame(now)
                 : AudioFrame.Silent;
 
+            double songPos = (snap.SongPositionProvider?.Invoke() ?? 0.0) + snap.TimingOffsetSeconds;
+            var lines = snap.Lyrics.Lines;
+            int lineIdx = lines.Count > 0 ? LyricsTimeline.LineAt(lines, songPos) : -1;
+            var currentLine = lineIdx >= 0 && lineIdx < lines.Count ? lines[lineIdx] : null;
+            var (wordIdx, wordProg) = LyricsTimeline.ActiveWordProgress(currentLine, songPos);
+
             float logicalW = _host.Width / _host.DpiScale;
             float logicalH = _host.Height / _host.DpiScale;
 
@@ -187,7 +201,16 @@ public sealed class OverlayRenderer : IDisposable
                 ShowGlow: snap.ShowGlow,
                 ShowLyrics: snap.ShowLyrics,
                 IsPlaying: snap.IsActive,
-                SpectrumBands: audio.Bands);
+                CurrentLineText: currentLine?.Text ?? string.Empty,
+                WordIndex: wordIdx,
+                WordProgress: wordProg,
+                SpectrumBands: audio.Bands,
+                Lines: lines,
+                CurrentLineIndex: lineIdx,
+                CurrentLine: currentLine,
+                SongPositionSeconds: songPos,
+                ShowObjects: snap.ShowObjects,
+                ObjectIntensity: snap.ObjectIntensity);
 
             _host.BeginDraw();
             var ctx = new D2DRenderContext(_host.Context, _host.DWrite, _glyphAtlas, frame);

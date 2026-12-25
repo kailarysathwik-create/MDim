@@ -1,3 +1,4 @@
+using MDim.Core.Lyrics;
 using MDim.Core.Palette;
 
 namespace MDim.Core.Styles;
@@ -49,7 +50,13 @@ public readonly record struct StyleFrameContext(
     string CurrentLineText = "",
     int WordIndex = -1,
     float WordProgress = 0f,
-    float[]? SpectrumBands = null);
+    float[]? SpectrumBands = null,
+    IReadOnlyList<LyricLine>? Lines = null,
+    int CurrentLineIndex = -1,
+    LyricLine? CurrentLine = null,
+    double SongPositionSeconds = 0.0,
+    bool ShowObjects = true,
+    float ObjectIntensity = 0.7f);
 
 /// <summary>
 /// Registry for light and lyric style plugins so the renderer never switches on style names.

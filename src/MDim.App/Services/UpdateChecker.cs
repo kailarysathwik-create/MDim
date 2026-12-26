@@ -26,7 +26,7 @@ public static class UpdateChecker
     public static string GetCurrentVersionString()
     {
         var v = Assembly.GetExecutingAssembly().GetName().Version;
-        return v is null ? "1.9.0" : $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}";
+        return v is null ? "1.11.0" : $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}";
     }
 
     public static bool IsPackagedApp()
@@ -72,21 +72,32 @@ public static class UpdateChecker
             using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
             string tag = doc.RootElement.TryGetProperty("tag_name", out var tEl) ? (tEl.GetString() ?? "") : "";
 
-            // Prefer the direct Setup .exe download URL — never send users to the GitHub source-code page.
+            // Prefer the direct Setup installer .exe download URL (or website download button) —
+            // never send users to the GitHub release/source-code page.
             string url = WebsiteDownloadUrl;
+            string? anyExeUrl = null;
             if (doc.RootElement.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
             {
                 foreach (var asset in assets.EnumerateArray())
                 {
                     string name = asset.TryGetProperty("name", out var nEl) ? (nEl.GetString() ?? "") : "";
                     string dl = asset.TryGetProperty("browser_download_url", out var dEl) ? (dEl.GetString() ?? "") : "";
-                    if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(dl))
+                    if (string.IsNullOrWhiteSpace(dl) || !name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    if (name.StartsWith("MDim-Setup-", StringComparison.OrdinalIgnoreCase))
                     {
                         url = dl;
+                        anyExeUrl = dl;
                         break;
                     }
+
+                    anyExeUrl ??= dl;
                 }
             }
+
+            if (url == WebsiteDownloadUrl && !string.IsNullOrWhiteSpace(anyExeUrl))
+                url = anyExeUrl;
 
             string latestStr = tag.TrimStart('v', 'V').Trim();
             if (Version.TryParse(NormalizeSemver(latestStr), out var latest) &&

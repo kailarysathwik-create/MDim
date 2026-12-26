@@ -113,7 +113,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             IsUpdateAvailable = result.IsUpdateAvailable;
             UpdateUrl = result.ReleaseUrl;
-            UpdateStatusText = result.IsUpdateAvailable ? $"Update v{result.LatestVersion}" : (result.IsStoreManaged ? "Store auto-update" : "Check updates");
+            UpdateStatusText = result.IsUpdateAvailable ? $"Download v{result.LatestVersion}" : (result.IsStoreManaged ? "Store auto-update" : "Check updates");
         });
     }
 
@@ -310,7 +310,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         IsUpdateAvailable = res.IsUpdateAvailable;
         UpdateUrl = res.ReleaseUrl;
         UpdateStatusText = res.IsUpdateAvailable
-            ? $"Update v{res.LatestVersion}"
+            ? $"Download v{res.LatestVersion}"
             : (res.IsStoreManaged ? "Store auto-update" : $"Up to date (v{res.CurrentVersion})");
     }
 

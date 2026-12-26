@@ -867,7 +867,7 @@
                     </Border>
                     <Button Content="{Binding UpdateStatusText}" Command="{Binding CheckOrOpenUpdateCommand}"
                             Padding="11,5" FontSize="11" Margin="0,0,10,0"
-                            ToolTip="Checks GitHub Releases (or defers automatically when installed from the Microsoft Store)." />
+                            ToolTip="Checks for new versions and opens the direct installer download link." />
                     <TextBlock Text="Changes apply live" FontSize="12" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">

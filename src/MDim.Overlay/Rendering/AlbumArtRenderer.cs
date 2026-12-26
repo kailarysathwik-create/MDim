@@ -1,14 +1,12 @@
-using System.Drawing;
-using System.Drawing.Imaging;
 using System.IO;
 using System.Numerics;
-using System.Runtime.InteropServices;
 using MDim.Core.Palette;
 using Vortice.DCommon;
 using Vortice.Direct2D1;
 using Vortice.DirectWrite;
 using Vortice.DXGI;
 using Vortice.Mathematics;
+using Vortice.WIC;
 
 namespace MDim.Overlay.Rendering;
 
@@ -73,7 +71,7 @@ public sealed class AlbumArtRenderer : IDisposable
 
             var (pixels, width, height) = decoded.Value;
             var props = new BitmapProperties1(
-                new PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied),
+                new Vortice.DCommon.PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied),
                 96f, 96f, BitmapOptions.None);
 
             unsafe
@@ -258,35 +256,22 @@ public sealed class AlbumArtRenderer : IDisposable
 
     private static (byte[] Pixels, int Width, int Height)? DecodeToBgra(byte[] encoded)
     {
-        using var ms = new MemoryStream(encoded, writable: false);
-        using var img = Image.FromStream(ms, useEmbeddedColorManagement: false, validateImageData: false);
-        int w = img.Width;
-        int h = img.Height;
+        using var wic = new IWICImagingFactory();
+        using var stream = new MemoryStream(encoded, writable: false);
+        using var decoder = wic.CreateDecoderFromStream(stream, DecodeOptions.CacheOnLoad);
+        using var frame = decoder.GetFrame(0);
+        int w = frame.Size.Width;
+        int h = frame.Size.Height;
         if (w <= 0 || h <= 0)
             return null;
 
-        using var bmp = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
-        using (var g = Graphics.FromImage(bmp))
-        {
-            g.DrawImage(img, 0, 0, w, h);
-        }
+        using var converter = wic.CreateFormatConverter();
+        converter.Initialize(frame, Vortice.WIC.PixelFormat.Format32bppPBGRA, BitmapDitherType.None, null, 0.0, BitmapPaletteType.Custom);
 
-        var rect = new Rectangle(0, 0, w, h);
-        var data = bmp.LockBits(rect, ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
-        try
-        {
-            int stride = w * 4;
-            var pixels = new byte[stride * h];
-            for (int y = 0; y < h; y++)
-            {
-                Marshal.Copy(IntPtr.Add(data.Scan0, y * data.Stride), pixels, y * stride, stride);
-            }
-            return (pixels, w, h);
-        }
-        finally
-        {
-            bmp.UnlockBits(data);
-        }
+        int stride = w * 4;
+        var pixels = new byte[stride * h];
+        converter.CopyPixels((uint)stride, pixels);
+        return (pixels, w, h);
     }
 
     public void Dispose()

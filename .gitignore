@@ -50,6 +50,10 @@ appsettings.Local.json
 /reference
 /reference/
 
+# Launch video generated outputs (regenerate via launch-video/synth_score.py & render.mjs)
+launch-video/out/
+launch-video/score.wav
+
 # OS files
 Thumbs.db
 Desktop.ini

@@ -27,6 +27,7 @@ const STILLS_MODE = hasFlag('--stills');
 const W = parseInt(flagVal('--w', STILLS_MODE ? '1280' : '1920'), 10);
 const H = parseInt(flagVal('--h', STILLS_MODE ? '720' : '1080'), 10);
 const FPS = parseInt(flagVal('--fps', '30'), 10);
+const PAGE = flagVal('--page', 'index.html');
 const OUT_MP4 = path.resolve(__dirname, flagVal('--out', 'out/MDim-Launch-1080p.mp4'));
 const SCORE_WAV = path.join(__dirname, 'score.wav');
 
@@ -208,7 +209,7 @@ async function main() {
     });
 
     // Listen to console errors / uncaught exceptions for instant debugging
-    const url = `http://127.0.0.1:${httpPort}/index.html?w=${W}&h=${H}&fps=${FPS}`;
+    const url = `http://127.0.0.1:${httpPort}/${PAGE}?w=${W}&h=${H}&fps=${FPS}`;
     await cdp.send('Page.navigate', { url });
 
     // Wait for window.__ready === true

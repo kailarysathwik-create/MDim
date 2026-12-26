@@ -114,6 +114,27 @@ public sealed partial class SettingsViewModel : ObservableObject
             IsUpdateAvailable = result.IsUpdateAvailable;
             UpdateUrl = result.ReleaseUrl;
             UpdateStatusText = result.IsUpdateAvailable ? $"Download v{result.LatestVersion}" : (result.IsStoreManaged ? "Store auto-update" : "Check updates");
+
+            if (result.IsUpdateAvailable && !string.IsNullOrWhiteSpace(result.ReleaseUrl))
+            {
+                var answer = MessageBox.Show(
+                    $"MDim v{result.LatestVersion} is available (you are on v{result.CurrentVersion}).\n\nWould you like to download and install the update now?",
+                    "MDim Update Available",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Information);
+                if (answer == MessageBoxResult.Yes)
+                {
+                    try
+                    {
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                        {
+                            FileName = result.ReleaseUrl,
+                            UseShellExecute = true
+                        });
+                    }
+                    catch { }
+                }
+            }
         });
     }
 

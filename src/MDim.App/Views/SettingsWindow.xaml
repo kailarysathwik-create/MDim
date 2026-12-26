@@ -556,7 +556,6 @@
                             <CheckBox Content="Fisheye Shader" IsChecked="{Binding FisheyeEnabled}"
                                       ToolTip="HLSL lens post-process on lyrics &amp; objects only (edge glow stays sharp). Alt+D+E" />
                             <CheckBox Content="Lyric Objects" IsChecked="{Binding ShowObjects}" />
-                            <CheckBox Content="Preview Demo Track" IsChecked="{Binding PreviewMode}" FontWeight="SemiBold" />
                             <CheckBox Content="Start with Windows" IsChecked="{Binding StartWithWindows}" />
                         </WrapPanel>
 
@@ -622,19 +621,7 @@
                                 <ColumnDefinition Width="14" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0">
-                                <TextBlock Text="Display Mode" FontSize="11.5" Foreground="{StaticResource Muted}" Margin="4,0,0,5" />
-                                <ComboBox ItemsSource="{Binding AsciiPlacementOptions}"
-                                          SelectedValuePath="Value"
-                                          SelectedValue="{Binding AsciiElementPlacement}">
-                                    <ComboBox.ItemTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
-                                        </DataTemplate>
-                                    </ComboBox.ItemTemplate>
-                                </ComboBox>
-                            </StackPanel>
-                            <StackPanel Grid.Column="2">
+                            <StackPanel Grid.Column="0" Grid.ColumnSpan="3">
                                 <TextBlock Text="3D Note Shape" FontSize="11.5" Foreground="{StaticResource Muted}" Margin="4,0,0,5" />
                                 <ComboBox ItemsSource="{Binding AsciiShapeOptions}"
                                           SelectedValuePath="Value"

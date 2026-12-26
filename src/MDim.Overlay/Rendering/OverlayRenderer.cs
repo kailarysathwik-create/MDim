@@ -446,8 +446,7 @@ public sealed class OverlayRenderer : IDisposable
             bool isFallbackVisualizer = snap.ShowLyrics &&
                                         _lyricVisibility > 0.005f &&
                                         !hasRealSyncedLyrics &&
-                                        snap.HasActiveTrack &&
-                                        snap.AsciiElementPlacement == AsciiElementPlacement.NoLyricsFallback;
+                                        snap.HasActiveTrack;
             bool isBehindVisualizer = snap.ShowLyrics &&
                                       _lyricVisibility > 0.005f &&
                                       snap.AsciiElementPlacement == AsciiElementPlacement.BehindLyrics;

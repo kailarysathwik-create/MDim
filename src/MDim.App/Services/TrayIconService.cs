@@ -171,7 +171,6 @@ public sealed class TrayIconService : IDisposable
             AppendMenuW(menu, MF_STRING | (s.FocusDimEnabled ? MF_CHECKED : 0), CMD_TOGGLE_FOCUS_DIM, "Focus Dim (Alt+D+F)");
             AppendMenuW(menu, MF_STRING | (s.FisheyeEnabled ? MF_CHECKED : 0), CMD_TOGGLE_FISHEYE, "Fisheye Shader (Alt+D+E)");
             AppendMenuW(menu, MF_STRING | (s.VisualTheme == VisualTheme.Cel ? MF_CHECKED : 0), CMD_TOGGLE_THEME, "Cel-Shaded Mode (vs Neon)");
-            AppendMenuW(menu, MF_STRING | (_controller.IsPreviewMode ? MF_CHECKED : 0), CMD_TOGGLE_PREVIEW, "Preview Demo Track");
             AppendMenuW(menu, MF_STRING | (_controller.IsNightMode ? MF_CHECKED : 0), CMD_NIGHT_MODE, "Night Mode (Alt+D+M)");
             AppendMenuW(menu, MF_SEPARATOR, 0, null);
 
@@ -248,9 +247,6 @@ public sealed class TrayIconService : IDisposable
                 break;
             case CMD_NIGHT_MODE:
                 _controller.RequestToggleNightMode();
-                break;
-            case CMD_TOGGLE_PREVIEW:
-                _controller.SetPreviewMode(!_controller.IsPreviewMode);
                 break;
             case CMD_TOGGLE_STARTUP:
                 _controller.UpdateSettings(s =>
